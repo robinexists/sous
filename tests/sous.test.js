@@ -301,3 +301,35 @@ test('copy all recipes and paste them into another Sous', () => {
   eq(decodeSousAny(encodeSousExport(a)).map((r) => r.title), ['A'], 'single recipe works too');
   eq(decodeSousAny('hello'), null);
 });
+
+// ---------------------------------------------------------------- protein
+import { estimateProtein, formatProtein } from '../js/nutrition.js';
+test('protein estimate per serving', () => {
+  const r = parseRecipe(`Test Bowl
+Serves 4
+Ingredients
+2 lb. boneless chicken breasts
+4 large eggs
+1 (15-oz.) can chickpeas, drained
+1 cup jasmine rice
+2 Tbsp. olive oil
+Kosher salt
+1 tsp. ground cumin
+3 dragonfruit glazes
+Instructions
+Cook everything together until done, about 20 minutes.`);
+  const e = estimateProtein(r);
+  // chicken 907 g x 23% = 209; eggs 4 x 50 g x 13% = 26; chickpeas 425 g x 0.6 x 7% = 18; rice 190 g x 7% = 13
+  ok(Math.abs(e.total - 266) < 8, `total ${e.total}`);
+  eq(formatProtein(e), '≈ 67 g protein per serving');
+  eq(e.notCounted, ['dragonfruit glazes']);
+  eq(e.items[0].name, 'boneless chicken breasts');
+  eq(formatProtein(estimateProtein(r, 2)), '≈ 67 g protein per serving', 'per serving does not change with batch size');
+});
+test('protein: bone-in meat, tofu blocks, no servings', () => {
+  const r = { servings: null, ingredients: [parseIngredient('1 (14-oz.) block extra-firm tofu'), parseIngredient('1 lb. bone-in chicken thighs')] };
+  const e = estimateProtein(r);
+  // tofu 400 g x 15% = 60; thighs 454 g x 19% x 0.7 = 60
+  ok(Math.abs(e.total - 120) < 4, `total ${e.total}`);
+  eq(formatProtein(e), '≈ 120 g protein in total');
+});

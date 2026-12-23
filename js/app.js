@@ -7,6 +7,7 @@ import {
 } from './scale.js';
 import { RELAY, findUrl, isLinkOnly, decodeImportHash, encodeSousExport, encodeSousBundle, decodeSousAny, bookmarkletCode } from './importer.js';
 import { cacheImage, imageSrc, deleteImage, forgetImageUrl } from './images.js';
+import { estimateProtein, formatProtein } from './nutrition.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -101,6 +102,7 @@ function renderRecipe() {
   $('rSource').innerHTML = bits.join(' · ');
   $('rServings').textContent = formatServings(r.servings, state.mult);
   $('rServings').hidden = !r.servings;
+  renderProtein();
   $('mult').value = String(+state.mult.toFixed(3));
   document.querySelectorAll('.quick button').forEach((b) => b.classList.toggle('on', +b.dataset.mult === state.mult));
 
@@ -130,6 +132,24 @@ function renderRecipe() {
   $('originalBtn').hidden = !r.original;
 }
 
+function renderProtein() {
+  const r = state.recipe;
+  const est = r ? estimateProtein(r, state.mult) : null;
+  const txt = formatProtein(est);
+  $('rProtein').hidden = !txt;
+  $('rProteinText').textContent = txt;
+}
+$('proteinBtn').addEventListener('click', () => {
+  const r = state.recipe; if (!r) return;
+  const est = estimateProtein(r, state.mult);
+  const rnd = (x) => (x < 10 ? Math.round(x * 2) / 2 : Math.round(x));
+  const rows = est.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="n">${rnd(i.protein)} g</td></tr>`).join('');
+  openModal('Protein estimate', `<p>${esc(formatProtein(est))}${est.servings ? `, based on ${esc(formatServings(r.servings, state.mult))}` : ''}. Total for this batch: about ${rnd(est.total)} g.</p>
+    <p class="tiny">A rough guide, worked out from the ingredient amounts and typical values for each food (raw or dry, as bought). Ingredients with little protein, such as oil, sugar and spices, count as zero.</p>
+    ${rows ? `<table class="ptable">${rows}</table>` : ''}
+    ${est.notCounted.length ? `<h4>Not counted</h4><p class="tiny">Sous didn't recognise these or couldn't tell how much there is:</p><ul>${est.notCounted.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`,
+  [{ label: 'Close', onClick: closeModal }]);
+});
 function setMult(m) {
   if (!Number.isFinite(m) || m <= 0) return;
   state.mult = Math.min(100, m);
@@ -140,6 +160,7 @@ $('mult').addEventListener('input', (e) => { const v = parseFloat(String(e.targe
 function renderRecipeKeepInput() {
   const r = state.recipe; if (!r) return;
   $('rServings').textContent = formatServings(r.servings, state.mult);
+  renderProtein();
   document.querySelectorAll('.quick button').forEach((b) => b.classList.toggle('on', +b.dataset.mult === state.mult));
   document.querySelectorAll('#ingredients li.item').forEach((li) => {
     const it = r.ingredients[+li.dataset.i]; const f = formatIngredient(it, state.mult);
