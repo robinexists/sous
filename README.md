@@ -13,7 +13,7 @@ A small phone-friendly web app for cooking from recipes found online.
 - **Tags, search and "Made it"**: tag recipes by meal (work lunch, solo dinner, friends dinner, appetiser, treats), by difficulty (easy, hard) and with your own labels. Tick **Made it** once you've cooked a recipe. The Saved tab has a search box (title, source, ingredients, tags) and filter buttons.
 - **Week plan**: add saved recipes to any day with **+**, then **Make shopping list** gathers every ingredient so you can untick what you already have.
 
-Everything stays in your browser (`localStorage`). There's no server, no account and no API keys.
+Your recipes, plan and list stay in your browser (`localStorage` and IndexedDB). There's no Sous server, no account and no API keys. The only outside services are Jina Reader, which fetches a page when you import a link (so it sees that link), and wsrv.nl, which fetches the recipe photo.
 
 ## Live app
 
