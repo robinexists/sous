@@ -284,3 +284,11 @@ test('made-it filter', () => {
   eq([a, b].filter((r) => recipeMatches(r, '', ['made it'])).map((r) => r.title), ['A']);
   eq([a, b].filter((r) => recipeMatches(r, '', ['not tried yet', 'easy'])).map((r) => r.title), ['B']);
 });
+
+test('recipe-plugin clutter is tidied but the original is kept', () => {
+  const it = parseIngredient('1 tsp baking soda (, sifted (bi-carbonate soda) (Note 1))');
+  eq(formatIngredient(it).text, '1 tsp baking soda (sifted (bi-carbonate soda))');
+  eq(it.raw, '1 tsp baking soda (, sifted (bi-carbonate soda) (Note 1))');
+  eq(fmt('1/2 tsp cooking salt ((half for table salt))'), '½ tsp cooking salt (half for table salt)');
+  eq(fmt('80g (5 tbsp) unsalted butter (, melted)'), '80 g unsalted butter (melted)');
+});

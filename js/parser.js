@@ -61,15 +61,24 @@ function isMeasureOnly(inner) {
 }
 function hasMeasure(inner) { return measuresIn(inner).length > 0 || /inch|["”]|cm\b|mm\b/i.test(inner); }
 
+// Recipe-plugin clutter: "(Note 1)", "((…))", "(, sifted)"
+export function tidyNotes(s) {
+  let t = String(s).replace(/\(\s*(?:see )?notes?\s*\d*\s*\)/gi, '');
+  for (let i = 0; i < 3; i++) t = t.replace(/\(\s*\(([^()]*)\)\s*\)/g, '($1)');
+  t = t.replace(/\(\s*[,;]\s*/g, '(').replace(/\s*[,;]\s*\)/g, ')').replace(/\(\s*\)/g, '');
+  return t.replace(/\s+\)/g, ')').replace(/\(\s+/g, '(').replace(/\s+([,;])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+}
+
 export function parseIngredient(rawLine, { assumeF = true } = {}) {
   const raw = cleanLine(rawLine);
+  const line = tidyNotes(raw);
   let qty = null, qtyMax = null, unit = null, size = null, kind = null;
-  let rest = raw;
-  const lead = raw.match(LEAD_RE);
+  let rest = line;
+  const lead = line.match(LEAD_RE);
   if (lead) {
     const q = leadNum(lead[1]);
     const q2 = lead[2] ? leadNum(lead[2]) : null;
-    let r = raw.slice(lead[0].length);
+    let r = line.slice(lead[0].length);
     const inchM = r.match(/^\s*-?\s*(?:inch(?:es)?(?![a-z])|in\.(?=\s)|["”″])\s*-?\s*/i);
     const isWord = /^[a-z]/i.test(lead[1]);
     if (inchM && !isWord) {
@@ -102,8 +111,8 @@ export function parseIngredient(rawLine, { assumeF = true } = {}) {
       }
       const um = matchUnit(r);
       if (um) { unit = um.canon; kind = um.kind; r = r.slice(um.len).trim(); }
-      if (/^(a|an)$/i.test(lead[1]) && !um && !size) { qty = null; qtyMax = null; r = raw; }
-      if (/^half$/i.test(lead[1]) && !um) { qty = null; r = raw; }
+      if (/^(a|an)$/i.test(lead[1]) && !um && !size) { qty = null; qtyMax = null; r = line; }
+      if (/^half$/i.test(lead[1]) && !um) { qty = null; r = line; }
       rest = r;
     }
   }
