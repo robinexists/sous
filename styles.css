@@ -207,5 +207,9 @@ dialog.fallback[open] { display: block; position: fixed; top: 6vh; left: 50%; tr
 .ptable td.n { text-align: right; white-space: nowrap; font-weight: 600; }
 [hidden] { display: none !important; }
 .slot .chip { white-space: nowrap; flex: none; }
-.top-actions { display: flex; justify-content: flex-end; margin: 4px 0 10px; }
+.top-actions { display: flex; justify-content: flex-end; margin: 4px 0 18px; }
 .orig .story p { margin: 0 0 10px; line-height: 1.5; }
+.day-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.day-pick button { text-align: left; padding: 10px 12px; }
+#pickSearch { width: 100%; margin-bottom: 4px; }
+.top-actions + .hero { margin-top: 0; }

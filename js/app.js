@@ -136,11 +136,22 @@ function renderRecipe() {
     img.src = src;
   });
   $('originalBtn').hidden = !r.original;
+  if (r.id && recipes.some((x) => x.id === r.id)) markViewed(r.id);
   const othersCopy = r.sharedFrom && !(r.id && recipes.some((x) => x.id === r.id));
   $('shareBtn').hidden = !sync.syncAvailable() || othersCopy;
   $('shareBtn').textContent = r.hideShared ? 'Share' : 'Make private';
   if (othersCopy) $('saveBtn').textContent = 'Save to my recipes';
 }
+
+// When each recipe was last opened on this device (for the planner's list)
+const viewed = load('sous-viewed', {});
+function markViewed(id) {
+  const now = Date.now();
+  if (now - (viewed[id] || 0) < 60000) return;
+  viewed[id] = now; store('sous-viewed', viewed);
+}
+const byRecent = (a, b) => (viewed[b.id] || 0) - (viewed[a.id] || 0)
+  || String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
 
 function renderProtein() {
   const r = state.recipe;
@@ -693,14 +704,22 @@ function pickRecipe(day) {
       [{ label: 'Go to Recipe', primary: true, onClick: () => { closeModal(); showTab('recipe'); } }]);
     return;
   }
-  const sorted = [...recipes].sort((a, b) => String(a.title).localeCompare(String(b.title)));
-  openModal(`Add to ${label}`, `${recipes.length > 6 ? '<input id="pickSearch" type="text" placeholder="Search saved recipes">' : ''}
-    <ul class="pick" id="pickList">${sorted.map((r) => `<li data-id="${esc(r.id)}"><button>${esc(r.title || 'Untitled')}</button></li>`).join('')}</ul>`,
+  const sorted = [...recipes].sort(byRecent);
+  openModal(`Add to ${label}`, `<input id="pickSearch" type="search" placeholder="Search your recipes" autocapitalize="off">
+    <p class="tiny" id="pickHint">Most recently viewed first</p>
+    <ul class="pick" id="pickList">${sorted.map((r) => `<li data-id="${esc(r.id)}"><button>${esc(r.title || 'Untitled')}</button></li>`).join('')}</ul>
+    <p class="tiny" id="pickNone" hidden>No recipes match.</p>`,
   [{ label: 'Cancel', onClick: closeModal }]);
-  const search = $('pickSearch');
-  if (search) search.addEventListener('input', () => {
-    const q = search.value.toLowerCase();
-    document.querySelectorAll('#pickList li').forEach((li) => { li.hidden = !li.textContent.toLowerCase().includes(q); });
+  $('pickSearch').addEventListener('input', () => {
+    const q = $('pickSearch').value.trim();
+    let shown = 0;
+    document.querySelectorAll('#pickList li').forEach((li) => {
+      const r = recipes.find((x) => x.id === li.dataset.id);
+      li.hidden = !!q && !recipeMatches(r, q, []);
+      if (!li.hidden) shown++;
+    });
+    $('pickNone').hidden = shown > 0;
+    $('pickHint').hidden = !!q;
   });
   $('pickList').addEventListener('click', (e) => {
     const li = e.target.closest('li'); if (!li) return;
@@ -709,6 +728,25 @@ function pickRecipe(day) {
     savePlan(); closeModal(); renderPlan(); toast(`Added ${r.title}`);
   });
 }
+// "Add to planner" on a recipe: pick a day in the next two weeks
+$('planBtn').addEventListener('click', () => {
+  const r = state.recipe; if (!r) return;
+  const today = new Date(); today.setHours(12, 0, 0, 0);
+  const days = Array.from({ length: 14 }, (_, i) => new Date(today.getTime() + i * DAY));
+  const fmtDay = (d, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }));
+  openModal(`Add “${r.title || 'this recipe'}” to…`, `<div class="day-pick">${days.map((d, i) => {
+    const n = (plan.days[isoDate(d)] || []).length;
+    return `<button data-day="${isoDate(d)}">${esc(fmtDay(d, i))}${n ? `<span class="tiny"> · ${n} planned</span>` : ''}</button>`;
+  }).join('')}</div>`, [{ label: 'Cancel', onClick: closeModal }]);
+  $('modalBody').querySelector('.day-pick').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-day]'); if (!b) return;
+    const wasSaved = r.id && recipes.some((x) => x.id === r.id);
+    if (!wasSaved) upsertRecipe(r); // the planner holds saved recipes
+    (plan.days[b.dataset.day] = plan.days[b.dataset.day] || []).push({ id: uid(), recipeId: r.id, mult: state.mult || 1 });
+    savePlan(); saveCurrent(); closeModal(); renderRecipe();
+    toast(`${wasSaved ? 'Added' : 'Saved and added'} to ${b.firstChild.textContent}`);
+  });
+});
 $('makeList').addEventListener('click', () => {
   const days = weekDays(state.weekOffset).map(isoDate);
   let combined = [];
