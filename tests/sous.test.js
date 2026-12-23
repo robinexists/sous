@@ -372,3 +372,16 @@ test('the story and description before a recipe are kept for See original', () =
   eq(extractStory('{"@type":"Recipe","description":"Short and sweet."}', { story: 'A long story about plums and summers by the sea.\n\nAnd a second paragraph about the tree.' }),
     ['Short and sweet.', 'A long story about plums and summers by the sea.', 'And a second paragraph about the tree.']);
 });
+
+// ---------------------------------------------------------------- plain-text export
+import { recipesToText } from '../js/scale.js';
+test('all recipes save as a readable plain-text file', () => {
+  const r = parseRecipe(BA_PASTE);
+  const txt = recipesToText([{ ...r, source: { url: 'https://example.com/x' }, tags: ['easy'], made: true, mult: 1 },
+    { title: 'Toast', ingredients: [parseIngredient('2 slices bread')], steps: [{ type: 'step', text: 'Toast it.' }] }]);
+  ok(txt.startsWith(String(r.title).toUpperCase()), 'title first');
+  ok(txt.includes('Source: https://example.com/x') && txt.includes('Tags: easy') && txt.includes('Made it: yes'));
+  ok(/\nINGREDIENTS\n- /.test(txt) && /\nMETHOD\n1\. /.test(txt), 'sections with bullets and numbered steps');
+  ok(txt.includes('========================================\n\nTOAST\n') && txt.includes('- 2 slices bread') && txt.includes('1. Toast it.'));
+  ok(!/[{}"]/.test(txt.split('TOAST')[1]), 'no JSON');
+});

@@ -140,6 +140,25 @@ export function stepsToText(steps) {
   return steps.map((s) => (s.type === 'heading' ? `${s.text}:` : sys(s.text))).join('\n\n');
 }
 
+// All recipes as one readable plain-text file
+export function recipesToText(list) {
+  return list.map((r) => {
+    const out = [String(r.title || 'Untitled').toUpperCase()];
+    const src = r.source || {};
+    if (src.url) out.push(`Source: ${src.url}`); else if (src.name) out.push(`Source: ${src.name}`);
+    if (r.sharedBy) out.push(`Shared by: ${r.sharedBy}`);
+    if (r.servings) out.push(formatServings(r.servings, r.mult || 1));
+    if ((r.tags || []).length) out.push(`Tags: ${r.tags.join(', ')}`);
+    if (r.made) out.push('Made it: yes');
+    out.push('', 'INGREDIENTS');
+    for (const it of r.ingredients || []) out.push(it.type === 'heading' ? `\n${it.text}:` : `- ${formatIngredient(it, r.mult || 1).text}`);
+    out.push('', 'METHOD');
+    let n = 0;
+    for (const s of r.steps || []) out.push(s.type === 'heading' ? `\n${s.text}:` : `${++n}. ${sys(s.text)}`);
+    return out.join('\n');
+  }).join(`\n\n${'='.repeat(40)}\n\n`) + '\n';
+}
+
 // ---------------------------------------------------------------- tags and search
 export const TAG_GROUPS = [
   { key: 'meal', label: 'Meal', tags: ['work lunch', 'solo dinner', 'friends dinner', 'appetiser', 'treats'], multi: true },

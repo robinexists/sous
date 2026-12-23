@@ -3,7 +3,7 @@ import { parseRecipe, parseIngredient, parseServings, hostOf, cleanLine } from '
 import { convertText, hasFahrenheitContext, setUnitSystem, unitSystem } from './units.js';
 import {
   formatIngredient, formatServings, toShoppingEntry, addToList, formatEntry, listToText,
-  ingredientsToText, stepsToText, stepText, TAG_GROUPS, STATUS_TAGS, customLabels, normTag, recipeMatches,
+  ingredientsToText, stepsToText, stepText, recipesToText, TAG_GROUPS, STATUS_TAGS, customLabels, normTag, recipeMatches,
 } from './scale.js';
 import { RELAY, findUrl, isLinkOnly, decodeImportHash, encodeSousExport, encodeSousBundle, decodeSousAny, bookmarkletCode } from './importer.js';
 import { cacheImage, imageSrc, deleteImage, forgetImageUrl } from './images.js';
@@ -880,16 +880,33 @@ function importBundle(list) {
   else showTab('saved');
   toast(list.length === 1 ? (updated ? 'Recipe updated' : 'Recipe added') : `Added ${added}, updated ${updated} recipes`);
 }
+// A readable .txt of every recipe (share sheet on phones, a download on computers)
 $('copyAllBtn').addEventListener('click', async () => {
   if (!recipes.length) { toast('No saved recipes yet'); return; }
+  const sorted = [...recipes].sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+  const name = `sous-recipes-${new Date().toISOString().slice(0, 10)}.txt`;
+  const file = new File([recipesToText(sorted)], name, { type: 'text/plain' });
+  const phone = matchMedia('(pointer: coarse)').matches;
+  if (phone && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Sous recipes' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast(`Saved ${recipes.length} recipe${recipes.length > 1 ? 's' : ''} as ${name}`);
+});
+// An exact copy (tags, Made it, originals) that Paste backup can restore
+$('backupBtn').addEventListener('click', async () => {
+  if (!recipes.length) { toast('No saved recipes yet'); return; }
   const ok = await copyText(encodeSousBundle(recipes));
-  toast(ok ? `Copied ${recipes.length} recipe${recipes.length > 1 ? 's' : ''}` : 'Couldn’t copy');
+  toast(ok ? `Copied a backup of ${recipes.length} recipe${recipes.length > 1 ? 's' : ''}. Keep it somewhere safe, e.g. in Notes` : 'Couldn’t copy');
 });
 $('pasteRecipesBtn').addEventListener('click', async () => {
   try {
     const { text } = await readClipboard();
     const list = decodeSousAny(text);
-    if (!list) { toast('No Sous recipes on the clipboard. Tap Copy all recipes first'); return; }
+    if (!list) { toast('No Sous backup on the clipboard. Tap Copy exact backup first'); return; }
     importBundle(list);
   } catch { toast('Couldn’t read the clipboard'); }
 });
