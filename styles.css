@@ -207,3 +207,4 @@ dialog.fallback[open] { display: block; position: fixed; top: 6vh; left: 50%; tr
 .ptable td.n { text-align: right; white-space: nowrap; font-weight: 600; }
 [hidden] { display: none !important; }
 .slot .chip { white-space: nowrap; flex: none; }
+.top-actions { display: flex; justify-content: flex-end; margin: 4px 0 10px; }
