@@ -74,7 +74,6 @@ button.link { border: 0; background: none; color: var(--accent); padding: 6px 4p
 button:active { transform: scale(.98); }
 .row { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
 .row .primary { flex: 1; }
-.row .wide { flex: 1; }
 .row.subtle { justify-content: space-between; }
 .msg { background: var(--accent-soft); padding: 10px 12px; border-radius: 10px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; }

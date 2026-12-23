@@ -1,6 +1,6 @@
 // Offline support: network first, falling back to the cached copy.
-const CACHE = 'sous-v16';
-const FILES = ['./', 'index.html', 'styles.css', 'js/app.js', 'js/parser.js', 'js/units.js', 'js/scale.js', 'js/importer.js', 'js/images.js', 'js/nutrition.js', 'js/ocr.js', 'js/story.js', 'js/sync.js', 'js/firebase-config.js',
+const CACHE = 'sous-v17';
+const FILES = ['./', 'index.html', 'styles.css', 'js/app.js', 'js/parser.js', 'js/units.js', 'js/scale.js', 'js/importer.js', 'js/images.js', 'js/nutrition.js', 'js/story.js', 'js/sync.js', 'js/firebase-config.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

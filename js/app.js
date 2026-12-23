@@ -9,7 +9,6 @@ import { RELAY, findUrl, isLinkOnly, decodeImportHash, encodeSousExport, encodeS
 import { cacheImage, imageSrc, deleteImage, forgetImageUrl } from './images.js';
 import { estimateProtein, formatProtein } from './nutrition.js';
 import * as sync from './sync.js';
-import { readPhotos } from './ocr.js';
 import { extractStory } from './story.js';
 
 const $ = (id) => document.getElementById(id);
@@ -295,26 +294,6 @@ function failMsg(m) {
 }
 $('cleanBtn').addEventListener('click', clean);
 
-// From photos (e.g. a cookbook page): read the text in the browser, then clean it up like a paste
-$('photoBtn').addEventListener('click', () => $('photoInput').click());
-$('photoInput').addEventListener('change', async (e) => {
-  const files = [...e.target.files]; e.target.value = '';
-  if (!files.length) return;
-  const btn = $('photoBtn'); btn.disabled = true;
-  try {
-    const text = await readPhotos(files, (m) => showMsg(m));
-    if (!text.trim()) { showMsg('Couldn’t read any text in those photos. Try a sharper photo taken straight on, in good light.'); return; }
-    $('pasteBox').value = text; state.pasteHtml = '';
-    clean();
-    if (state.recipe && !$('recipeView').hidden) {
-      state.recipe.source = { url: '', name: 'your photo' };
-      saveCurrent(); renderRecipe();
-      toast('Read from your photo. Check the amounts and tap Edit to fix anything');
-    } else showMsg('Here’s the text from your photo. Sous couldn’t spot the ingredients: add an “Ingredients” line above them and a “Method” line above the steps, then tap Clean up recipe.');
-  } catch (err) {
-    showMsg(err && err.message ? err.message : 'Couldn’t read that photo.');
-  } finally { btn.disabled = false; }
-});
 $('pasteBox').addEventListener('paste', (e) => {
   const html = e.clipboardData && e.clipboardData.getData('text/html');
   state.pasteHtml = html || '';
