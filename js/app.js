@@ -137,7 +137,7 @@ function renderRecipe() {
   $('originalBtn').hidden = !r.original;
   const othersCopy = r.sharedFrom && !(r.id && recipes.some((x) => x.id === r.id));
   $('shareBtn').hidden = !sync.syncAvailable() || othersCopy;
-  $('shareBtn').textContent = r.hideShared ? 'Add to shared database' : 'Hide from shared database';
+  $('shareBtn').textContent = r.hideShared ? 'Add to shared database' : 'Make private';
   if (othersCopy) $('saveBtn').textContent = 'Save to my recipes';
 }
 
@@ -492,7 +492,7 @@ function renderSaved() {
   $('savedList').innerHTML = sorted.map((r) => {
     const from = r.source && (r.source.name || hostOf(r.source.url)) || (r.original ? 'pasted' : 'your recipe');
     const tags = (r.tags || []).map((t) => `<span class="tag small">${esc(t)}</span>`).join('');
-    return `<li data-id="${esc(r.id)}"><img class="thumb" alt="" hidden data-id="${esc(r.id)}"><button class="open">${esc(r.title || 'Untitled')}<span class="meta">${r.made ? '<span class="made-badge">✓ Made</span> · ' : ''}${sync.syncAvailable() && r.hideShared ? 'Not shared · ' : ''}${esc(from)}${r.edited ? ' · edited' : ''}</span>${tags ? `<span class="tags">${tags}</span>` : ''}</button>
+    return `<li data-id="${esc(r.id)}"><img class="thumb" alt="" hidden data-id="${esc(r.id)}"><button class="open">${esc(r.title || 'Untitled')}<span class="meta">${r.made ? '<span class="made-badge">✓ Made</span> · ' : ''}${sync.syncAvailable() && r.hideShared ? 'Private · ' : ''}${esc(from)}${r.edited ? ' · edited' : ''}</span>${tags ? `<span class="tags">${tags}</span>` : ''}</button>
       <button class="del link" aria-label="Delete">Delete</button></li>`;
   }).join('');
   $('savedEmpty').hidden = recipes.length > 0;
@@ -581,7 +581,7 @@ $('shareBtn').addEventListener('click', async () => {
   if (!r.hideShared) {
     r.hideShared = true;
     upsertRecipe(r); saveCurrent(); renderRecipe(); state.sharedList = null;
-    toast('Hidden from the shared database. Only you can see it now');
+    toast('Made private. Only you can see it now');
     return;
   }
   let p; try { p = await sync.getProfile(); } catch (e) { toast(sync.authMessage(e)); return; }
