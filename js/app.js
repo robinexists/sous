@@ -105,6 +105,7 @@ function renderRecipe() {
   renderProtein();
   $('mult').value = String(+state.mult.toFixed(3));
   document.querySelectorAll('.quick button').forEach((b) => b.classList.toggle('on', +b.dataset.mult === state.mult));
+  renderServScale(true);
 
   $('ingredients').innerHTML = r.ingredients.map((it, i) => {
     if (it.type === 'heading') return `<li class="heading">${esc(it.text)}</li>`;
@@ -162,12 +163,58 @@ function renderRecipeKeepInput() {
   $('rServings').textContent = formatServings(r.servings, state.mult);
   renderProtein();
   document.querySelectorAll('.quick button').forEach((b) => b.classList.toggle('on', +b.dataset.mult === state.mult));
+  renderServScale(false);
   document.querySelectorAll('#ingredients li.item').forEach((li) => {
     const it = r.ingredients[+li.dataset.i]; const f = formatIngredient(it, state.mult);
     li.lastElementChild.innerHTML = `${f.amount ? `<span class="amt">${esc(f.amount)}</span> ` : ''}${esc(f.name)}`;
   });
 }
 document.querySelectorAll('.quick button').forEach((b) => b.addEventListener('click', () => setMult(+b.dataset.mult)));
+
+// Size by servings when the recipe says how many it serves; otherwise fall back to Batch ×.
+const baseServings = (r) => (r && r.servings && r.servings.qty > 0 ? r.servings.qty : null);
+const roundServ = (x) => Math.round(x * 100) / 100;
+function servLabels(s) {
+  const makes = /^\s*makes\b/i.test(s.pre || '');
+  const unit = String(s.post || '').trim();
+  if (makes) return { label: 'Makes', unit };
+  return { label: 'Servings', unit: /^servings?$/i.test(unit) || !unit ? '' : unit };
+}
+function renderServScale(setInput) {
+  const r = state.recipe;
+  const base = baseServings(r);
+  $('servScale').hidden = !base;
+  $('multScale').hidden = !!base;
+  if (!base) return;
+  const { label, unit } = servLabels(r.servings);
+  $('servLabel').textContent = label;
+  $('servUnit').textContent = unit;
+  const now = roundServ(base * state.mult);
+  if (setInput) $('servInput').value = String(now);
+  const changed = Math.abs(state.mult - 1) > 1e-9;
+  $('servReset').hidden = !changed;
+  $('servReset').textContent = `Original: ${roundServ(base)}`;
+}
+function setServings(n) {
+  const base = baseServings(state.recipe);
+  if (!base || !Number.isFinite(n) || n <= 0) return;
+  setMult(n / base);
+}
+function stepServings(dir) {
+  const base = baseServings(state.recipe); if (!base) return;
+  const now = roundServ(base * state.mult);
+  const next = dir > 0 ? Math.floor(now + 1e-9) + 1 : Math.ceil(now - 1e-9) - 1;
+  if (next >= 1) setServings(next);
+  else if (dir < 0 && now > 0.5) setServings(0.5);
+}
+$('servMinus').addEventListener('click', () => stepServings(-1));
+$('servPlus').addEventListener('click', () => stepServings(1));
+$('servReset').addEventListener('click', () => setMult(1));
+$('servInput').addEventListener('input', (e) => {
+  const base = baseServings(state.recipe);
+  const v = parseFloat(String(e.target.value).replace(',', '.'));
+  if (base && v > 0) { state.mult = Math.min(100, v / base); saveCurrent(); renderRecipeKeepInput(); }
+});
 
 $('ingredients').addEventListener('click', (e) => {
   const li = e.target.closest('li.item'); if (!li) return;
@@ -484,7 +531,7 @@ function renderPlan() {
       const r = recipes.find((x) => x.id === s.recipeId);
       if (!r) return '';
       return `<div class="slot" data-day="${key}" data-slot="${esc(s.id)}"><button class="open">${esc(r.title)}</button>
-        <button class="chip" title="Batch size">×${esc(+(+s.mult || 1).toFixed(2))}</button><button class="x" aria-label="Remove">✕</button></div>`;
+        ${slotChip(r, s)}<button class="x" aria-label="Remove">✕</button></div>`;
     }).join('');
     return `<div class="day${key === today ? ' today' : ''}"><div class="day-head"><b>${esc(fmt(d, { weekday: 'long' }))}<span>${esc(fmt(d, { day: 'numeric', month: 'short' }))}</span></b>
       <button class="plus" data-day="${key}" aria-label="Add a recipe to ${esc(fmt(d, { weekday: 'long' }))}">+</button></div>${slots}</div>`;
@@ -492,6 +539,16 @@ function renderPlan() {
 }
 $('prevWeek').addEventListener('click', () => { state.weekOffset--; renderPlan(); });
 $('nextWeek').addEventListener('click', () => { state.weekOffset++; renderPlan(); });
+function slotChip(r, s) {
+  const base = baseServings(r);
+  if (base) {
+    const n = roundServ(base * (+s.mult || 1));
+    const { label, unit } = servLabels(r.servings);
+    const word = label === 'Makes' ? (unit || 'made') : (n === 1 ? 'serving' : 'servings');
+    return `<button class="chip" title="Change servings">${esc(`${n} ${word}`)}</button>`;
+  }
+  return `<button class="chip" title="Batch size">×${esc(+(+s.mult || 1).toFixed(2))}</button>`;
+}
 $('week').addEventListener('click', (e) => {
   const plus = e.target.closest('.plus');
   if (plus) { pickRecipe(plus.dataset.day); return; }
@@ -500,8 +557,15 @@ $('week').addEventListener('click', (e) => {
   const slot = list.find((s) => s.id === slotEl.dataset.slot); if (!slot) return;
   if (e.target.closest('.x')) { plan.days[day] = list.filter((s) => s !== slot); savePlan(); renderPlan(); return; }
   if (e.target.closest('.chip')) {
-    const v = parseFloat(String(prompt('Batch size for this meal (e.g. 0.5, 1, 2):', slot.mult || 1) || '').replace(',', '.'));
-    if (v > 0) { slot.mult = v; savePlan(); renderPlan(); }
+    const r = recipes.find((x) => x.id === slot.recipeId);
+    const base = baseServings(r);
+    if (base) {
+      const v = parseFloat(String(prompt(`How many ${servLabels(r.servings).label === 'Makes' ? (servLabels(r.servings).unit || 'portions') : 'servings'} for this meal? (the recipe makes ${roundServ(base)})`, roundServ(base * (slot.mult || 1))) || '').replace(',', '.'));
+      if (v > 0) { slot.mult = v / base; savePlan(); renderPlan(); }
+    } else {
+      const v = parseFloat(String(prompt('Batch size for this meal (e.g. 0.5, 1, 2):', slot.mult || 1) || '').replace(',', '.'));
+      if (v > 0) { slot.mult = v; savePlan(); renderPlan(); }
+    }
     return;
   }
   if (e.target.closest('.open')) {

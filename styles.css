@@ -71,6 +71,10 @@ button:active { transform: scale(.98); }
 .quick { display: flex; gap: 5px; flex: 1; justify-content: flex-end; }
 .quick button { padding: 8px 4px; min-width: 40px; flex: 1; max-width: 56px; }
 .quick button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.scale[hidden] { display: none; }
+.step-btn { min-width: 44px; padding: 8px 0; font-size: 20px; font-weight: 700; line-height: 1; }
+.serv-unit { color: var(--muted, #666); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.serv-reset { margin-left: auto; white-space: nowrap; }
 .section-head { display: flex; justify-content: space-between; align-items: baseline; }
 .ingredients, .shop, .saved { list-style: none; padding: 0; margin: 0; }
 .ingredients li.item {
@@ -187,3 +191,4 @@ dialog.fallback[open] { display: block; position: fixed; top: 6vh; left: 50%; tr
 .ptable td { padding: 6px 2px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .ptable td.n { text-align: right; white-space: nowrap; font-weight: 600; }
 [hidden] { display: none !important; }
+.slot .chip { white-space: nowrap; flex: none; }

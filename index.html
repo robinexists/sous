@@ -58,7 +58,15 @@
         <div class="tags-row"><button id="madeBtn" class="made-btn" aria-pressed="false"><span class="box"></span>Made it</button><div id="rTags" class="tags"></div><button id="tagsBtn" class="link">Tags</button></div>
       </div>
 
-      <div class="scale card" aria-label="Batch size">
+      <div id="servScale" class="scale card" aria-label="Servings" hidden>
+        <label for="servInput" id="servLabel">Servings</label>
+        <button id="servMinus" class="step-btn" aria-label="Fewer">−</button>
+        <input id="servInput" type="number" inputmode="decimal" step="1" min="0.5" value="4">
+        <button id="servPlus" class="step-btn" aria-label="More">+</button>
+        <span id="servUnit" class="serv-unit"></span>
+        <button id="servReset" class="link serv-reset" hidden></button>
+      </div>
+      <div id="multScale" class="scale card" aria-label="Batch size">
         <label for="mult">Batch ×</label>
         <input id="mult" type="number" inputmode="decimal" step="0.25" min="0.1" value="1">
         <div class="quick">
