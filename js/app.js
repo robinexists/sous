@@ -137,7 +137,7 @@ function renderRecipe() {
   $('originalBtn').hidden = !r.original;
   const othersCopy = r.sharedFrom && !(r.id && recipes.some((x) => x.id === r.id));
   $('shareBtn').hidden = !sync.syncAvailable() || othersCopy;
-  $('shareBtn').textContent = r.hideShared ? 'Add to shared database' : 'Make private';
+  $('shareBtn').textContent = r.hideShared ? 'Share' : 'Make private';
   if (othersCopy) $('saveBtn').textContent = 'Save to my recipes';
 }
 
