@@ -650,6 +650,11 @@ $('sendSetupBtn').addEventListener('click', () => {
     <li>Bookmark any page: tap <b>Share</b> → <b>Add Bookmark</b>, name it <b>Send to Sous</b>, and save.</li>
     <li>Open your bookmarks (the book icon), tap <b>Edit</b>, tap <b>Send to Sous</b>, clear the address and paste the code. Tap <b>Done</b>.</li>
     <li>On a recipe page, open your bookmarks and tap <b>Send to Sous</b>.</li></ol>
+    <h4>iPhone (Chrome)</h4>
+    <ol><li>Tap <b>Copy button code</b> below.</li>
+    <li>On any page, tap <b>⋯</b> → <b>Add to Bookmarks</b>.</li>
+    <li>Tap <b>⋯</b> → <b>Bookmarks</b>, press and hold the new bookmark, choose <b>Edit Bookmark</b>. Name it <b>Send to Sous</b>, replace the URL with the code, and tap <b>Done</b>.</li>
+    <li>On a recipe page, tap the address bar, type <b>Send to Sous</b> and tap the bookmark in the suggestions.</li></ol>
     <h4>Android (Chrome)</h4>
     <ol><li>Tap <b>Copy button code</b>, then bookmark any page (⋮ → ☆).</li>
     <li>Edit the bookmark: name it <b>Send to Sous</b> and paste the code as its address.</li>
