@@ -209,3 +209,4 @@ dialog.fallback[open] { display: block; position: fixed; top: 6vh; left: 50%; tr
 [hidden] { display: none !important; }
 .slot .chip { white-space: nowrap; flex: none; }
 .top-actions { display: flex; justify-content: flex-end; margin: 4px 0 10px; }
+.orig .story p { margin: 0 0 10px; line-height: 1.5; }

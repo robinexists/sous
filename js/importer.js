@@ -23,7 +23,7 @@ export function decodeImportHash(hash) {
   if (!m) return null;
   try {
     const p = JSON.parse(decodeURIComponent(m[1]));
-    return { url: p.u || '', title: p.t || '', image: p.i || '', ld: p.l || '', text: p.x || '' };
+    return { url: p.u || '', title: p.t || '', image: p.i || '', ld: p.l || '', text: p.x || '', story: p.s || '' };
   } catch { return null; }
 }
 
@@ -61,6 +61,10 @@ export function bookmarkletCode(base) {
     + "document.querySelectorAll('script[type=\"application/ld+json\"]').forEach(function(s){if(R)return;try{R=f(JSON.parse(s.textContent),0)}catch(e){}});"
     + "var m=document.querySelector('meta[property=\"og:image\"],meta[name=\"og:image\"],meta[name=\"twitter:image\"]');"
     + "var p={u:location.href,t:document.title,i:m?m.content:''};"
+    + "var C=document.querySelector('.wprm-recipe-container,.wprm-recipe,.tasty-recipes,.mv-create-card,.recipe-card,[class*=recipe-card]');"
+    + "var Q=[];[].slice.call(document.querySelectorAll('p')).forEach(function(e){if(C&&(C.contains(e)||!(C.compareDocumentPosition(e)&2)))return;"
+    + "if(e.closest('footer,nav,aside,form,[class*=comment],[id*=comment]'))return;var t=(e.innerText||'').trim();if(t.length>50)Q.push(t)});"
+    + "p.s=Q.join('\\n\\n').slice(0,15000);"
     + 'if(R){delete R.review;delete R.comment;delete R.aggregateRating;p.l=JSON.stringify(R)}'
     + "else{p.x=(window.getSelection&&String(window.getSelection()).length>200?String(window.getSelection()):document.body.innerText).slice(0,40000)}"
     + "location.href=S+'\\x23import='+encodeURIComponent(JSON.stringify(p))})()";

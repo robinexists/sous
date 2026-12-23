@@ -351,3 +351,24 @@ test('gibberish lines from smudges or page edges are dropped', () => {
   eq(t.split('\n'), ['2 tbsp butter', 'Heat the oven to 200C. Melt the butter.']);
   eq(tidyOcr('Salt and pepper, to taste\n2 x 400 g cans beans, drained'), 'Salt and pepper, to taste\n2 x 400 g cans beans, drained');
 });
+
+// ---------------------------------------------------------------- the story before the recipe
+import { extractStory } from '../js/story.js';
+test('the story and description before a recipe are kept for See original', () => {
+  const html = `<html><head><script type="application/ld+json">{"@type":"Recipe","name":"Plum Cake","description":"A soft, jammy cake for late summer."}</script></head>
+  <body><nav><p>Home Recipes About this blog and its many many pages of things</p></nav>
+  <article><p>Every September my grandmother baked this cake with plums from the tree behind her house.</p>
+  <p>Jump to recipe and print it, or subscribe to the newsletter for more recipes like this!</p>
+  <p>The trick is to let the batter rest so the plums sink just a little into the crumb.</p>
+  <div class="wprm-recipe-container"><p>Preheat the oven to 180C and butter a 23cm tin, then get going.</p></div>
+  <div id="comments"><p>I made this and it was lovely, thank you so much for sharing!</p></div></article></body></html>`;
+  eq(extractStory(html, { title: 'Plum Cake' }), [
+    'A soft, jammy cake for late summer.',
+    'Every September my grandmother baked this cake with plums from the tree behind her house.',
+    'The trick is to let the batter rest so the plums sink just a little into the crumb.',
+  ]);
+  const pasted = 'Plum Cake\nBy Jo Bloggs\nEvery September my grandmother baked this cake with plums from the tree.\nPrep time 20 mins\nIngredients\n200 g flour\nMethod\nMix.';
+  eq(extractStory(pasted, { title: 'Plum Cake' }), ['Every September my grandmother baked this cake with plums from the tree.']);
+  eq(extractStory('{"@type":"Recipe","description":"Short and sweet."}', { story: 'A long story about plums and summers by the sea.\n\nAnd a second paragraph about the tree.' }),
+    ['Short and sweet.', 'A long story about plums and summers by the sea.', 'And a second paragraph about the tree.']);
+});

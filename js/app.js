@@ -10,6 +10,7 @@ import { cacheImage, imageSrc, deleteImage, forgetImageUrl } from './images.js';
 import { estimateProtein, formatProtein } from './nutrition.js';
 import * as sync from './sync.js';
 import { readPhotos } from './ocr.js';
+import { extractStory } from './story.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -255,9 +256,10 @@ $('addSel').addEventListener('click', () => {
 });
 
 // ---------------------------------------------------------------- paste & clean
-function makeOriginal(parsed, rawText) {
+function makeOriginal(parsed, rawText, story = '') {
   return {
     title: parsed.title,
+    intro: extractStory(rawText, { story, title: parsed.title }),
     servings: formatServings(parsed.servings),
     ingredients: parsed.ingredients.map((it) => (it.type === 'heading' ? `${it.text}:` : it.raw)),
     steps: parsed.steps.map((s) => (s.type === 'heading' ? `${s.text}:` : (s.raw || s.text))),
@@ -425,10 +427,13 @@ $('originalBtn').addEventListener('click', () => {
   if (!o) return;
   const src = o.source || {};
   const when = o.importedAt ? new Date(o.importedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  // Older imports didn't store the story: work it out from what was kept
+  const intro = o.intro || extractStory(o.rawText, { title: o.title });
   const srcHtml = src.url ? `<a href="${esc(src.url)}" target="_blank" rel="noopener">${esc(src.url)}</a>` : esc(src.name || 'Pasted text (no link found)');
   openModal('Original recipe', `<div class="orig">
     <p class="tiny"><b>Source:</b> ${srcHtml}${when ? `<br><b>Imported:</b> ${esc(when)}` : ''}</p>
     <h4>${esc(o.title || 'Untitled')}</h4>${o.servings ? `<p class="tiny">${esc(o.servings)}</p>` : ''}
+    ${intro.length ? `<h4>Introduction</h4><div class="story">${intro.map((p) => `<p>${esc(p)}</p>`).join('')}</div>` : ''}
     <h4>Original ingredients</h4><ul>${o.ingredients.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
     <h4>Original method</h4><ol>${o.steps.map((l) => `<li>${esc(l)}</li>`).join('')}</ol>
     <details><summary>Everything you pasted</summary><pre>${esc(o.rawText)}</pre></details></div>`,
@@ -800,13 +805,13 @@ function loadImported(recipe, save) {
   if (save) upsertRecipe(state.recipe);
   saveCurrent(); showTab('recipe');
 }
-function recipeFromParsed(parsed, rawText, url, imageHint) {
+function recipeFromParsed(parsed, rawText, url, imageHint, story = '') {
   const source = parsed.source && parsed.source.url ? parsed.source : { url, name: hostOf(url) };
   if (url && !source.url) { source.url = url; source.name = hostOf(url); }
   return {
     id: null, title: parsed.title, servings: parsed.servings, ingredients: parsed.ingredients, steps: parsed.steps,
     source, image: parsed.image || imageHint || '', tags: [],
-    original: { ...makeOriginal(parsed, rawText), source }, createdAt: new Date().toISOString(),
+    original: { ...makeOriginal(parsed, rawText, story), source }, createdAt: new Date().toISOString(),
   };
 }
 async function importFromUrl(url) {
@@ -825,7 +830,9 @@ async function importFromUrl(url) {
     const parsed = parseRecipe(html);
     if (parsed.error || !parsed.ingredients.length) throw new Error('no recipe');
     showMsg(''); $('linkInput').value = '';
-    loadImported(recipeFromParsed(parsed, html.length > 60000 ? parsed.title + '\n' + url : html, url), true);
+    const r = recipeFromParsed(parsed, html.length > 60000 ? parsed.title + '\n' + url : html, url);
+    if (html.length > 60000) r.original.intro = extractStory(html, { title: parsed.title }); // keep the story even when the page is too big to keep whole
+    loadImported(r, true);
     toast('Imported and saved');
   } catch (err) {
     showMsg(''); failMsg('Couldn’t read that page through the link reader. Some sites block it, and recipes that need you to sign in won’t come through. Open the page in your browser and tap your “Send to Sous” button, or copy the page text and paste it below.');
@@ -845,7 +852,7 @@ function handleIncoming() {
       failMsg('That page didn’t include a recipe Sous could read. Try selecting the recipe text, then tapping the button again, or copy and paste it.');
       return true;
     }
-    const recipe = recipeFromParsed(parsed, p.ld || p.text, p.url, p.image);
+    const recipe = recipeFromParsed(parsed, p.ld || p.text, p.url, p.image, p.story);
     loadImported(recipe, true);
     toast(sync.currentUser() ? 'Recipe added and saved to your account' : 'Recipe added and saved');
     return true;
