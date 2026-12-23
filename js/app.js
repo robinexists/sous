@@ -999,7 +999,11 @@ function openAccount() {
     }).catch(() => {});
     return;
   }
-  openModal('Sign in to Sous', `<p class="tiny">Each account has its own recipes. Sign in on your phone, iPad and computer to see the same recipes everywhere.${recipes.length ? ' Recipes already on this device are added to the account you sign in to.' : ''}</p>
+  openModal('Sign in to Sous', authFormHtml(), []);
+  wireAuthForm(() => closeModal());
+}
+function authFormHtml() {
+  return `<p class="tiny">Each account has its own recipes. Sign in on your phone, iPad and computer to see the same recipes everywhere.${recipes.length ? ' Recipes already on this device are added to the account you sign in to.' : ''}</p>
     <form id="authForm" class="auth-form">
       <label class="field">Email<input id="authEmail" type="email" autocomplete="username" autocapitalize="off" required></label>
       <label class="field" id="authNameField" hidden>Username <span class="tiny">(shown on recipes you share)</span><input id="authName" autocapitalize="off" autocomplete="nickname" maxlength="20"></label>
@@ -1008,7 +1012,9 @@ function openAccount() {
       <div class="actions"><button type="submit" class="primary" data-act="in">Sign in</button><button type="submit" data-act="up">Create account</button></div>
       <button type="button" id="forgotBtn" class="link">Forgot password?</button>
     </form>
-    <p class="tiny">Your password is checked by Google’s Firebase sign-in service. Sous never sees or stores it.</p>`, []);
+    <p class="tiny">Your password is checked by Google’s Firebase sign-in service. Sous never sees or stores it.</p>`;
+}
+function wireAuthForm(onDone) {
   const msg = (t) => { $('authMsg').hidden = !t; $('authMsg').textContent = t || ''; };
   let act = 'in';
   $('authForm').querySelectorAll('button[type=submit]').forEach((b) => b.addEventListener('click', (e) => {
@@ -1027,7 +1033,7 @@ function openAccount() {
         await sync.signUp(email, pass);
         try { await sync.setUsername(name); } catch { toast('Account created, but that username was just taken. Choose another under your account.'); }
       } else await sync.signIn(email, pass);
-      closeModal(); toast(act === 'up' ? 'Account created. Your recipes will now sync' : 'Signed in. Syncing your recipes');
+      onDone(); toast(act === 'up' ? 'Account created. Your recipes will now sync' : 'Signed in. Syncing your recipes');
     } catch (err) { msg(sync.authMessage(err)); }
   });
   $('forgotBtn').addEventListener('click', async () => {
@@ -1053,19 +1059,51 @@ sync.initSync({
     store(KEYS.recipes, recipes); store(KEYS.list, shopList); store(KEYS.plan, plan); saveCurrent();
     rerenderTab();
   },
-  onUser: () => renderAccountBtn(),
+  onUser: (u) => onUserChanged(u),
   onStatus: (t) => {
     syncStatus = t;
     $('accountBtn').classList.toggle('busy', !!t);
     const el = $('acctStatus'); if (el) { el.hidden = !t; el.textContent = t; }
   },
-}).then((on) => { if (on) renderAccountBtn(); });
+}).then((on) => {
+  if (on) return; // the sign-in state decides what shows (onUser)
+  if (!sync.syncAvailable() || localStorage.getItem('sous-owner')) {
+    // No accounts set up, or signed in before but offline now: use what's on this device
+    unlock();
+    if (sync.syncAvailable()) toast('Offline. Your changes are kept on this device');
+  } else {
+    showGate('<p>Sous needs an internet connection to sign in.</p><div class="actions"><button class="primary" id="gateRetry">Try again</button></div>');
+    $('gateRetry').addEventListener('click', () => location.reload());
+  }
+});
+
+// The sign-in screen in front of the app
+let started = false;
+function showGate(html) {
+  if ($('modal').open) closeModal();
+  document.body.classList.add('locked');
+  $('gate').hidden = false;
+  $('gateBody').innerHTML = html;
+}
+function unlock() {
+  document.body.classList.remove('locked');
+  $('gate').hidden = true;
+  $('gateBody').innerHTML = '';
+  if (!started) { started = true; renderBadge(); if (!handleIncoming()) showTab('recipe'); }
+  else rerenderTab();
+}
+function onUserChanged(u) {
+  renderAccountBtn();
+  if (u) { unlock(); return; }
+  started = false;
+  showGate(authFormHtml());
+  wireAuthForm(() => {});
+}
 window.addEventListener('pagehide', () => { sync.flush(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sync.flush(); });
 
 // ---------------------------------------------------------------- start
-renderBadge();
-if (!handleIncoming()) showTab('recipe');
+// Shown once the sign-in state is known (see unlock)
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

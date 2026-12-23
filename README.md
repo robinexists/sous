@@ -28,7 +28,7 @@ shopping list and week plan are saved to their account and show up on every devi
 sign in. Nobody else can see them. People can also tap **Add to shared database** on a recipe.
 Everyone signed in can then find it under **Saved → Everyone's**, with the sharer's username.
 Only the person who shared a recipe can change it or stop sharing it, and others can save
-their own copy. Without accounts, Sous keeps everything on the device, as before.
+their own copy. You must sign in to use Sous. If you were signed in before and are offline, Sous opens with what is on the device. With `firebaseConfig` set to null, Sous runs without accounts and keeps everything on the device.
 
 Accounts run on Google Firebase (free Spark plan, no card needed). One-time setup:
 
