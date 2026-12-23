@@ -46,6 +46,8 @@ const savePlan = () => store(KEYS.plan, plan);
 let toastTimer;
 function toast(msg) {
   const t = $('toast');
+  const host = $('modal').hasAttribute('open') ? $('modal') : document.body;
+  if (t.parentNode !== host) host.appendChild(t);
   t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
@@ -61,9 +63,10 @@ function openModal(title, bodyHtml, footButtons = []) {
     foot.appendChild(el);
   }
   const m = $('modal');
-  if (!m.open) m.showModal();
+  if (typeof m.showModal === 'function') { if (!m.open) m.showModal(); }
+  else { m.setAttribute('open', ''); m.classList.add('fallback'); } // older iPhones without <dialog>
 }
-const closeModal = () => $('modal').close();
+const closeModal = () => { const m = $('modal'); if (typeof m.close === 'function') m.close(); else m.removeAttribute('open'); };
 $('modalClose').addEventListener('click', closeModal);
 $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
 
@@ -346,12 +349,22 @@ $('addItemForm').addEventListener('submit', (e) => {
   shopList = addToList(shopList, [toShoppingEntry(parseIngredient(v), 1)]);
   $('addItemInput').value = ''; saveList(); renderList();
 });
+function copyFallback(text) {
+  // Old-style copy. On iPhone the text box has to be editable, on screen and outside anything blocked by an open dialog.
+  const host = $('modal').hasAttribute('open') ? $('modal') : document.body;
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;';
+  host.appendChild(ta);
+  ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch { /* ignore */ }
+  ta.remove(); return ok;
+}
 async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); return true; } catch {
-    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
-    let ok = false; try { ok = document.execCommand('copy'); } catch { /* ignore */ }
-    ta.remove(); return ok;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* fall back */ }
   }
+  return copyFallback(text);
 }
 const listText = () => listToText(shopList.filter((x) => !x.checked).length ? shopList.filter((x) => !x.checked) : shopList);
 $('copyList').addEventListener('click', async () => { if (!shopList.length) return; toast((await copyText(listText())) ? 'Copied' : 'Couldn’t copy'); });
@@ -643,8 +656,22 @@ $('sendSetupBtn').addEventListener('click', () => {
     <li>On a recipe page, tap the address bar, type <b>Send to Sous</b> and tap the bookmark when it appears.</li></ol>
     <p class="tiny">On Android you can also install Sous (⋮ → Add to Home screen), then use <b>Share → Sous</b> from other apps to import a link.</p>
     <h4>Computer</h4>
-    <p>Drag this to your bookmarks bar: <a class="bm" href="#" id="bmLink">Send to Sous</a></p></div>`,
-  [{ label: 'Copy button code', primary: true, onClick: async () => { toast((await copyText(code)) ? 'Button code copied' : 'Couldn’t copy'); } }, { label: 'Close', onClick: closeModal }]);
+    <p>Drag this to your bookmarks bar: <a class="bm" href="#" id="bmLink">Send to Sous</a></p>
+    <h4>The button code</h4>
+    <p class="tiny">If the Copy button doesn't work, tap in this box, choose <b>Select All</b>, then <b>Copy</b>.</p>
+    <textarea id="bmCode" class="code" readonly rows="4"></textarea>
+    <p id="bmCopied" class="msg" hidden></p></div>`,
+  [{ label: 'Copy button code', primary: true, id: 'bmCopyBtn', onClick: async () => {
+    const ok = await copyText(code);
+    const btn = $('bmCopyBtn');
+    btn.textContent = ok ? 'Copied ✓' : 'Copy button code';
+    $('bmCopied').hidden = false;
+    $('bmCopied').textContent = ok ? 'Copied. Now follow the steps above for your phone and paste it as the bookmark’s address.'
+      : 'Your browser wouldn’t let Sous copy it. Tap in the box above, choose Select All, then Copy.';
+    if (!ok) { const ta = $('bmCode'); ta.focus(); ta.setSelectionRange(0, ta.value.length); }
+  } }, { label: 'Close', onClick: closeModal }]);
+  $('bmCode').value = code;
+  $('bmCode').addEventListener('focus', (e) => { e.target.setSelectionRange(0, e.target.value.length); });
   $('bmLink').setAttribute('href', code);
   $('bmLink').addEventListener('click', (e) => { e.preventDefault(); toast('Drag it to your bookmarks bar instead'); });
 });
