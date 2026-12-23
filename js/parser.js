@@ -32,8 +32,15 @@ export function htmlToText(html) {
 const looksLikeHtml = (t) => (t.match(/<\/?(?:div|p|li|span|ul|ol|h\d|a|br|script|section)\b/gi) || []).length >= 3;
 
 export function cleanLine(l) {
-  return String(l)
-    .replace(/[\u200b-\u200d\ufeff]/g, '')
+  let t = String(l).replace(/[\u200b-\u200d\ufeff]/g, '').trim();
+  // Markdown from AI chats or notes apps: a "## Filling" or "**Filling**" line is a subheading
+  // (a single "# Title" is just the title)
+  const h1 = t.match(/^#\s+(.+?)\s*#*$/);
+  if (h1) t = h1[1];
+  const md = t.match(/^#{2,6}\s+(.+?)\s*#*$/) || t.match(/^(?:\*\*|__)([^*_]+?)(?:\*\*|__)\s*:?$/);
+  if (md) t = `${md[1].replace(/:$/, '')}:`;
+  t = t.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1');
+  return t
     .replace(/[\u00a0\t]/g, ' ')
     .replace(/^[\s▢☐□■▪●•◦‣∙·✓✔✅*>]+/, '')
     .replace(/^[-–—]\s+/, '')
@@ -157,11 +164,12 @@ const ING_JUNK = /^(?:us customary|us\b|metric|imperial|cups?\s*\/\s*grams|\d+x(
 const STEP_JUNK = /^(?:advertisement|ad\b|sponsored|print|pin|share|save|video|watch|play|jump to|scroll|photo(?:graph)?(?:s)? by|food styl|prop styl|recipe by|image|credit|loading|close|cook mode|prevent (?:your )?screen)\b/i;
 
 const HEAD_WORDS = 'sauce|dressing|toppings?|garnish(?:es)?|filling|crust|assembly|marinade|glaze|frosting|icing|to serve|for serving|salad|dough|batter|base|syrup|spice mix|spice rub|rub|streusel|vinaigrette|pickles?|slaw|meatballs|cake|pastry|optional|serving|sides?|soup|curry|paste|stock|broth|noodles|rice|chicken|vegetables|topping|crumble|custard|cream';
-function isIngredientHeading(l) {
+export function isIngredientHeading(l) {
   if (startsWithQty(l)) return false;
   if (l.length > 60) return false;
   if (/:$/.test(l)) return true;
   if (/^for (?:the |a |an )?[a-z]/i.test(l) && l.split(/\s+/).length <= 6 && !/,/.test(l)) return true;
+  if (/^to (?:serve|finish|garnish|decorate|assemble|top)\b/i.test(l) && l.split(/\s+/).length <= 4 && !/,/.test(l)) return true;
   if (/[A-Z]{3}/.test(l) && l === l.toUpperCase() && l.length < 40) return true;
   const words = l.split(/\s+/);
   if (words.length === 1 && new RegExp(`^(?:${HEAD_WORDS})$`, 'i').test(l) && /^[A-Z]/.test(l)) return true;
@@ -209,6 +217,9 @@ function isTitleLike(l) {
   return true;
 }
 function pickTitle(lines) {
+  // A bold or "##" first line (e.g. from an AI chat) is the title, not a subheading
+  const first = lines.find((l) => l.trim());
+  if (first && /:$/.test(first) && isTitleLike(first.replace(/:$/, ''))) return first.replace(/:$/, '');
   const norm = (l) => l.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const cands = lines.map((l, i) => ({ l, i })).filter((x) => isTitleLike(x.l));
   if (!cands.length) return '';

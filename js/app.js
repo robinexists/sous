@@ -1,5 +1,5 @@
 // Sous: UI wiring. All data lives in this browser's localStorage.
-import { parseRecipe, parseIngredient, parseServings, hostOf, cleanLine } from './parser.js';
+import { parseRecipe, parseIngredient, parseServings, hostOf, cleanLine, isIngredientHeading } from './parser.js';
 import { convertText, hasFahrenheitContext, setUnitSystem, unitSystem } from './units.js';
 import {
   formatIngredient, formatServings, toShoppingEntry, addToList, formatEntry, listToText,
@@ -388,7 +388,7 @@ $('eSave').addEventListener('click', () => {
   const stepText = $('eSteps').value;
   const ctx = { assumeF: hasFahrenheitContext(`${ingText}\n${stepText}`) };
   const ingredients = ingText.split('\n').map(cleanLine).filter(Boolean).map((l) => (
-    /:$/.test(l) && !/^\d/.test(l) ? { type: 'heading', text: l.replace(/:$/, '').trim() } : parseIngredient(l, ctx)));
+    isIngredientHeading(l) ? { type: 'heading', text: l.replace(/:$/, '').trim() } : parseIngredient(l, ctx)));
   const steps = stepText.split('\n').map(cleanLine).filter(Boolean).map((l) => (
     /:$/.test(l) && l.length <= 50 ? { type: 'heading', text: l.replace(/:$/, '').trim() } : { type: 'step', text: convertText(l, ctx) }));
   const sv = $('eServings').value.trim();

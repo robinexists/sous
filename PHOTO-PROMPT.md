@@ -21,10 +21,11 @@ Serves <number>   (or "Makes <number> <things>", e.g. "Makes 24 cookies"; leave 
 
 Ingredients
 <one ingredient per line, amount first, e.g. "2 tbsp olive oil" or "1 large onion, finely chopped">
-<if the ingredients are split into groups, put the group name on its own line ending with a colon, e.g. "For the sauce:">
+<if the ingredients are split into parts (e.g. dough, filling, sauce, to serve), start each part with its name on its own line ending with a colon, e.g. "For the dough:", then that part's ingredients underneath>
 
 Method
 <each step as its own paragraph, separated by a blank line, without step numbers>
+<if the method is split into parts too, start each part with its name on its own line ending with a colon, e.g. "To make the filling:">
 <put any tips, notes, storage or variations from the page in a final paragraph starting with "Good to know: ">
 
 Formatting rules:
@@ -33,6 +34,30 @@ Formatting rules:
 - Keep each ingredient on a single line, even if it wraps on the page.
 - Keep oven temperatures and pan sizes exactly as printed, e.g. "350°F" or "180°C fan", "23cm tin".
 - The words "Ingredients" and "Method" must each be on a line of their own.
+- Part names: use the book's own wording for each part (e.g. "For the pastry:", "Filling:", "To serve:"), always on its own line ending with a colon, never in bold or with #. If the book doesn't split the recipe into parts, don't add any.
+- If the same ingredient appears in two parts (e.g. butter in the pastry and the filling), list it in each part with its own amount.
+
+Example of the layout with parts (an example only, not a real recipe):
+
+Plum Tart
+Serves 8
+
+Ingredients
+For the pastry:
+200 g plain flour
+100 g cold butter, cubed
+For the filling:
+50 g butter, softened
+6 plums, halved
+To serve:
+crème fraîche
+
+Method
+To make the pastry:
+Rub the butter into the flour, add 3 tbsp cold water and bring together. Chill for 30 minutes.
+
+To finish:
+Roll out the pastry, top with the softened butter and plums and bake at 200°C for 35 minutes.
 ```
 
 ## Setting it up on your phone (once)

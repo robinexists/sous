@@ -367,3 +367,16 @@ test('all recipes save as a readable plain-text file', () => {
   ok(txt.includes('========================================\n\nTOAST\n') && txt.includes('- 2 slices bread') && txt.includes('1. Toast it.'));
   ok(!/[{}"]/.test(txt.split('TOAST')[1]), 'no JSON');
 });
+
+// ---------------------------------------------------------------- recipes in parts
+test('ingredient and method subheadings in their many forms', () => {
+  const r = parseRecipe(`**Layer Cake**\nServes 8\n\nIngredients\nFor the sponge\n200 g flour\n2 eggs\n## Filling\n100 g jam\n**Buttercream**\n150 g butter\nTo serve\nfresh berries\nGARNISH\n1 tbsp sprinkles\n\nMethod\nFor the sponge:\nMix the flour and eggs. Bake for 20 minutes.\n## Buttercream\nBeat the butter until pale.\nTo assemble\nSandwich the cakes together.`);
+  eq(r.title, 'Layer Cake');
+  eq(r.ingredients.filter((x) => x.type === 'heading').map((x) => x.text), ['For the sponge', 'Filling', 'Buttercream', 'To serve', 'GARNISH']);
+  eq(r.ingredients.filter((x) => x.type === 'item').length, 6);
+  eq(r.steps.filter((x) => x.type === 'heading').map((x) => x.text), ['For the sponge', 'Buttercream', 'To assemble']);
+  const t = parseRecipe('# Plum Tart\nServes 8\n\nIngredients\nFor the pastry:\n200 g plain flour\n100 g cold butter, cubed\nFor the filling:\n50 g butter, softened\n6 plums, halved\nTo serve:\ncrème fraîche\n\nMethod\nTo make the pastry:\nRub the butter into the flour.\n\nTo finish:\nBake at 200°C for 35 minutes.');
+  eq(t.title, 'Plum Tart');
+  eq(t.ingredients.map((x) => (x.type === 'heading' ? `[${x.text}]` : x.raw)), ['[For the pastry]', '200 g plain flour', '100 g cold butter, cubed', '[For the filling]', '50 g butter, softened', '6 plums, halved', '[To serve]', 'crème fraîche']);
+  eq(t.steps.map((x) => (x.type === 'heading' ? `[${x.text}]` : x.text)), ['[To make the pastry]', 'Rub the butter into the flour.', '[To finish]', 'Bake at 200°C for 35 minutes.']);
+});
