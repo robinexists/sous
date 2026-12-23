@@ -25,7 +25,7 @@ On iPhone, open it in Safari, tap **Share**, then **Add to Home Screen**. On And
 
 With accounts switched on, each person signs in with an email and password. Their recipes,
 shopping list and week plan are saved to their account and show up on every device where they
-sign in. Nobody else can see them. People can also tap **Add to shared database** on a recipe.
+sign in. Nobody else can see them. Every recipe someone saves also goes into a shared database, unless they tap **Hide from shared database** on it (copies saved from someone else's share stay private).
 Everyone signed in can then find it under **Saved → Everyone's**, with the sharer's username.
 Only the person who shared a recipe can change it or stop sharing it, and others can save
 their own copy. You must sign in to use Sous. If you were signed in before and are offline, Sous opens with what is on the device. With `firebaseConfig` set to null, Sous runs without accounts and keeps everything on the device.

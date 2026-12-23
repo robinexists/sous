@@ -240,3 +240,33 @@ test('sync: shared recipes show who shared them and only the owner can change th
   await me.sync.unshareRecipe('r1');
   eq((await friend.sync.listShared()).length, 0, 'I can stop sharing it');
 });
+
+test('sync: saved recipes are shared automatically unless hidden', async () => {
+  const server = makeServer();
+  const me = await makeDevice(server, { recipes: [{ id: 'a', title: 'Dal' }, { id: 'b', title: 'Secret sauce', hideShared: true }] });
+  await me.sync.signUp('me@example.com', 'secret1');
+  await me.sync.setUsername('Robin');
+  await sleep(60);
+  const friend = await makeDevice(server);
+  await friend.sync.signUp('friend@example.com', 'secret2');
+  await sleep(30);
+  const names = async () => (await friend.sync.listShared()).map((r) => `${r.title} by ${r.sharedBy}`).sort();
+  eq(await names(), ['Dal by Robin'], 'shared by default; hidden one stays private');
+
+  me.recipes.push({ id: 'c', title: 'Pie' });
+  await me.save('recipes'); await sleep(40);
+  eq(await names(), ['Dal by Robin', 'Pie by Robin'], 'a newly saved recipe is shared');
+
+  me.recipes.find((r) => r.id === 'a').hideShared = true;
+  await me.save('recipes'); await sleep(40);
+  eq(await names(), ['Pie by Robin'], 'Hide from shared database takes it out');
+
+  me.recipes.find((r) => r.id === 'c').title = 'Apple pie';
+  await me.save('recipes'); await sleep(40);
+  eq(await names(), ['Apple pie by Robin'], 'edits update the shared copy');
+
+  me.recipes = me.recipes.filter((r) => r.id !== 'c');
+  await me.save('recipes'); await sleep(40);
+  eq(await names(), [], 'deleting a recipe removes it from the shared database');
+  ok(!(await friend.sync.listShared()).some((r) => 'hideShared' in r), 'no private fields leak');
+});

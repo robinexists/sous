@@ -23,7 +23,7 @@ let ls = globalThis.localStorage; // swapped for a pretend device in the tests
 const readState = () => { try { return JSON.parse(ls.getItem(STATE_KEY)) || {}; } catch { return {}; } };
 let st = {};
 const saveState = () => ls.setItem(STATE_KEY, JSON.stringify(st));
-function resetState(uid) { st = { uid, recipes: {}, list: null, plan: null }; saveState(); }
+function resetState(uid) { st = { uid, recipes: {}, shared: {}, list: null, plan: null }; saveState(); }
 
 // The recipe as it is compared and stored, without the sync timestamp
 export function recipeJson(r) { const { modAt, ...rest } = r; return JSON.stringify(rest); }
@@ -132,7 +132,7 @@ function start(u) {
     }
     saveState();
     if (changed) adapter.set('recipes', list);
-    if (!ready.recipes) { ready.recipes = true; schedule('recipes', 0); }
+    if (!ready.recipes) { ready.recipes = true; schedule('recipes', 0); syncShared().catch(() => {}); }
     status();
   }, onError));
 
@@ -220,6 +220,7 @@ export async function flush() {
   if (!writes) { status(); return; }
   try {
     await batch.commit();
+    if (kinds.includes('recipes')) syncShared().catch(() => {});
     if (pending.size) schedule([...pending][0], 0); else status();
   } catch (e) {
     undo.forEach((f) => f()); saveState();
@@ -252,6 +253,7 @@ export async function setUsername(name) {
   batch.set(fb.doc(db, `profiles/${user.uid}`), { username: name });
   try { await batch.commit(); } catch (e) { throw e && e.code === 'permission-denied' ? { code: 'sous/username-taken' } : e; }
   profile = { uid: user.uid, username: name };
+  syncShared().catch(() => {});
   return profile;
 }
 MESSAGES['sous/bad-username'] = 'Usernames are 3–20 letters, numbers, dots, dashes or underscores.';
@@ -261,7 +263,7 @@ MESSAGES['sous/no-username'] = 'Choose a username first.';
 const sharedId = (recipeId) => `${user.uid}_${recipeId}`;
 // What goes public: the recipe itself, without your private marks
 export function publicCopy(r) {
-  const { modAt, made, madeAt, mult, shared, sharedBy, sharedFrom, tags, ...rest } = r;
+  const { modAt, made, madeAt, mult, shared, hideShared, sharedBy, sharedFrom, tags, ...rest } = r;
   return { ...rest, tags: (tags || []).filter((t) => !/^(made it|not tried yet)$/i.test(t)) };
 }
 export async function shareRecipe(r) {
@@ -284,4 +286,42 @@ export async function listShared() {
     try { out.push({ ...JSON.parse(v.data), sharedKey: d.id, sharedBy: v.username, sharedByUid: v.ownerUid, sharedAt: v.sharedAt }); } catch { /* skip */ }
   });
   return out;
+}
+
+// Recipes are in the shared database unless hidden (hideShared). This keeps it in step:
+// adds new or changed recipes, takes out hidden and deleted ones.
+export const isShared = (r) => !r.hideShared;
+let sharing = false, shareAgain = false;
+export async function syncShared() {
+  if (!user || !db) return;
+  if (sharing) { shareAgain = true; return; }
+  sharing = true;
+  try {
+    const p = await getProfile();
+    if (!p || !p.username) return; // nothing is shared until there's a username
+    st.shared = st.shared || {};
+    const list = adapter.get('recipes');
+    const want = new Map();
+    for (const r of list) if (r.id && isShared(r)) want.set(r.id, JSON.stringify(publicCopy(r)));
+    for (const [id, json] of want) {
+      if (st.shared[id] === json) continue;
+      if (st.shared[id] === undefined) { // maybe another of your devices already shared it
+        const cur = await fb.getDoc(fb.doc(db, `shared/${sharedId(id)}`));
+        if (cur.exists() && cur.data().data === json) { st.shared[id] = json; saveState(); continue; }
+      }
+      await fb.setDoc(fb.doc(db, `shared/${sharedId(id)}`), {
+        ownerUid: user.uid, username: p.username, recipeId: id,
+        title: JSON.parse(json).title || 'Untitled', data: json, sharedAt: Date.now(),
+      });
+      st.shared[id] = json; saveState();
+    }
+    for (const id of Object.keys(st.shared)) {
+      if (want.has(id)) continue;
+      try { await fb.deleteDoc(fb.doc(db, `shared/${sharedId(id)}`)); } catch { /* already gone */ }
+      delete st.shared[id]; saveState();
+    }
+  } finally {
+    sharing = false;
+    if (shareAgain) { shareAgain = false; syncShared().catch(() => {}); }
+  }
 }

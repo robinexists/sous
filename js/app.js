@@ -137,8 +137,7 @@ function renderRecipe() {
   $('originalBtn').hidden = !r.original;
   const othersCopy = r.sharedFrom && !(r.id && recipes.some((x) => x.id === r.id));
   $('shareBtn').hidden = !sync.syncAvailable() || othersCopy;
-  $('shareBtn').textContent = r.shared ? 'Shared ✓' : 'Add to shared database';
-  $('shareBtn').classList.toggle('on', !!r.shared);
+  $('shareBtn').textContent = r.hideShared ? 'Add to shared database' : 'Hide from shared database';
   if (othersCopy) $('saveBtn').textContent = 'Save to my recipes';
 }
 
@@ -347,7 +346,6 @@ function upsertRecipe(r) {
   const i = recipes.findIndex((x) => x.id === r.id);
   if (i >= 0) recipes[i] = copy; else recipes.unshift(copy);
   saveRecipes();
-  if (copy.shared && sync.currentUser()) sync.shareRecipe(copy).then(() => { state.sharedList = null; }).catch(() => {});
   if (r.image) cacheImage(r.id, r.image).then((ok) => { if (ok && state.recipe && state.recipe.id === r.id) renderRecipe(); });
 }
 $('saveBtn').addEventListener('click', () => {
@@ -494,7 +492,7 @@ function renderSaved() {
   $('savedList').innerHTML = sorted.map((r) => {
     const from = r.source && (r.source.name || hostOf(r.source.url)) || (r.original ? 'pasted' : 'your recipe');
     const tags = (r.tags || []).map((t) => `<span class="tag small">${esc(t)}</span>`).join('');
-    return `<li data-id="${esc(r.id)}"><img class="thumb" alt="" hidden data-id="${esc(r.id)}"><button class="open">${esc(r.title || 'Untitled')}<span class="meta">${r.made ? '<span class="made-badge">✓ Made</span> · ' : ''}${r.shared ? 'Shared · ' : ''}${esc(from)}${r.edited ? ' · edited' : ''}</span>${tags ? `<span class="tags">${tags}</span>` : ''}</button>
+    return `<li data-id="${esc(r.id)}"><img class="thumb" alt="" hidden data-id="${esc(r.id)}"><button class="open">${esc(r.title || 'Untitled')}<span class="meta">${r.made ? '<span class="made-badge">✓ Made</span> · ' : ''}${sync.syncAvailable() && r.hideShared ? 'Not shared · ' : ''}${esc(from)}${r.edited ? ' · edited' : ''}</span>${tags ? `<span class="tags">${tags}</span>` : ''}</button>
       <button class="del link" aria-label="Delete">Delete</button></li>`;
   }).join('');
   $('savedEmpty').hidden = recipes.length > 0;
@@ -538,7 +536,7 @@ async function renderEveryone() {
     const t = (r.tags || []).map((x) => `<span class="tag small">${esc(x)}</span>`).join('');
     return `<li data-key="${esc(r.sharedKey)}"><img class="thumb" alt="" hidden><button class="open">${esc(r.title || 'Untitled')}<span class="meta">by <span class="by">${mine ? 'you' : esc(r.sharedBy)}</span>${from ? ` · ${esc(from)}` : ''}</span>${t ? `<span class="tags">${t}</span>` : ''}</button></li>`;
   }).join('');
-  if (!all.length) say('Nobody has shared a recipe yet. Open one of yours and tap <b>Add to shared database</b>.');
+  if (!all.length) say('Nobody has shared a recipe yet. Recipes people save appear here automatically.');
   else if (!list.length) say('No shared recipes match.');
   document.querySelectorAll('#savedList li[data-key]').forEach((li) => {
     const r = all.find((x) => x.sharedKey === li.dataset.key); const img = li.querySelector('img');
@@ -551,7 +549,8 @@ function openShared(key) {
   if (me && r.sharedByUid === me.uid && recipes.some((x) => x.id === r.recipeId || x.id === r.id)) { openSaved(r.id); return; }
   const copy = JSON.parse(JSON.stringify(r));
   delete copy.sharedKey; delete copy.sharedByUid; delete copy.sharedAt;
-  copy.sharedFrom = key; copy.id = null; copy.made = false; copy.shared = false;
+  copy.sharedFrom = key; copy.id = null; copy.made = false;
+  copy.hideShared = true; // saving someone else's recipe doesn't share it again under your name
   state.recipe = copy; state.mult = 1; state.selected.clear(); state.editing = false;
   saveCurrent(); showTab('recipe');
 }
@@ -578,24 +577,18 @@ async function chooseUsername() {
 }
 $('shareBtn').addEventListener('click', async () => {
   const r = state.recipe; if (!r) return;
-  if (!sync.currentUser()) { toast('Sign in first to share recipes'); openAccount(); return; }
-  if (r.shared) {
-    openModal('Stop sharing?', `<p>“${esc(r.title || 'This recipe')}” will be removed from the shared database. It stays in your recipes, and anyone who already saved a copy keeps theirs.</p>`,
-      [{ label: 'Stop sharing', primary: true, onClick: async () => {
-        try { await sync.unshareRecipe(r.id); r.shared = false; upsertRecipe(r); saveCurrent(); renderRecipe(); state.sharedList = null; closeModal(); toast('No longer shared'); }
-        catch (e) { toast(sync.authMessage(e)); }
-      } }, { label: 'Cancel', onClick: closeModal }]);
+  if (!sync.currentUser()) { toast('Sign in first'); return; }
+  if (!r.hideShared) {
+    r.hideShared = true;
+    upsertRecipe(r); saveCurrent(); renderRecipe(); state.sharedList = null;
+    toast('Hidden from the shared database. Only you can see it now');
     return;
   }
   let p; try { p = await sync.getProfile(); } catch (e) { toast(sync.authMessage(e)); return; }
   if (!p.username) { p = await chooseUsername(); if (!p) return; }
-  try {
-    r.shared = true;
-    upsertRecipe(r); // saves it to your recipes too, and shares it
-    await sync.shareRecipe(recipes.find((x) => x.id === r.id));
-    state.sharedList = null; saveCurrent(); renderRecipe();
-    toast(`Shared as ${p.username}. Anyone signed in to Sous can find it`);
-  } catch (e) { r.shared = false; upsertRecipe(r); renderRecipe(); toast(sync.authMessage(e)); }
+  r.hideShared = false;
+  upsertRecipe(r); saveCurrent(); renderRecipe(); state.sharedList = null;
+  toast(`Shared as ${p.username}. Anyone signed in to Sous can find it`);
 });
 $('savedSearch').addEventListener('input', (e) => { state.savedQuery = e.target.value; renderSaved(); });
 $('savedFilters').addEventListener('click', (e) => {
@@ -616,7 +609,6 @@ $('savedList').addEventListener('click', (e) => {
   if (e.target.classList.contains('del')) {
     const r = recipes.find((x) => x.id === li.dataset.id);
     if (!confirm(`Delete “${r ? r.title : 'this recipe'}”? It will also be removed from your week plan.`)) return;
-    if (r && r.shared && sync.currentUser()) sync.unshareRecipe(r.id).catch(() => {});
     state.sharedList = null;
     recipes = recipes.filter((x) => x.id !== li.dataset.id); saveRecipes();
     deleteImage(li.dataset.id); forgetImageUrl(li.dataset.id);
@@ -1014,6 +1006,7 @@ function authFormHtml() {
     </form>
     <p class="tiny">Your password is checked by Google’s Firebase sign-in service. Sous never sees or stores it.</p>`;
 }
+let signingUp = false;
 function wireAuthForm(onDone) {
   const msg = (t) => { $('authMsg').hidden = !t; $('authMsg').textContent = t || ''; };
   let act = 'in';
@@ -1030,8 +1023,11 @@ function wireAuthForm(onDone) {
       if (act === 'up') {
         if (!sync.USERNAME_RE.test(name)) throw { code: 'sous/bad-username' };
         if (!(await sync.usernameFree(name))) throw { code: 'sous/username-taken' };
-        await sync.signUp(email, pass);
-        try { await sync.setUsername(name); } catch { toast('Account created, but that username was just taken. Choose another under your account.'); }
+        signingUp = true;
+        try {
+          await sync.signUp(email, pass);
+          try { await sync.setUsername(name); } catch { toast('Account created, but that username was just taken. Choose another under your account.'); }
+        } finally { signingUp = false; }
       } else await sync.signIn(email, pass);
       onDone(); toast(act === 'up' ? 'Account created. Your recipes will now sync' : 'Signed in. Syncing your recipes');
     } catch (err) { msg(sync.authMessage(err)); }
@@ -1094,7 +1090,15 @@ function unlock() {
 }
 function onUserChanged(u) {
   renderAccountBtn();
-  if (u) { unlock(); return; }
+  if (u) {
+    unlock();
+    // Shared recipes carry a username, so ask for one if this account has none yet
+    setTimeout(() => {
+      if (signingUp || !sync.currentUser()) return;
+      sync.getProfile().then((p) => { if (p && !p.username && !$('modal').open) chooseUsername(); }).catch(() => {});
+    }, 1500);
+    return;
+  }
   started = false;
   showGate(authFormHtml());
   wireAuthForm(() => {});
