@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sous</title>
+<meta name="description" content="Paste any recipe: Sous strips the clutter, converts to metric, scales it and builds your shopping list.">
+<meta name="theme-color" content="#b5532f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sous">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <h1>Sous</h1>
+</header>
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="recipe" class="active">Recipe</button>
+  <button role="tab" data-tab="plan">Plan</button>
+  <button role="tab" data-tab="list">Shopping <span id="listCount" class="badge" hidden></span></button>
+  <button role="tab" data-tab="saved">Saved</button>
+</nav>
+
+<main>
+  <!-- RECIPE -->
+  <section id="tab-recipe" class="tab">
+    <div id="pasteView">
+      <p class="hint">Copy a whole recipe page, or the text from the Bon Appétit app, and paste it here. Sous strips out the stories, ads and comments, converts everything to metric and lets you scale it.</p>
+      <textarea id="pasteBox" placeholder="Paste a recipe here…" autocapitalize="off" spellcheck="false"></textarea>
+      <div class="row">
+        <button id="cleanBtn" class="primary">Clean up recipe</button>
+        <button id="clipBtn">Paste</button>
+      </div>
+      <p id="pasteMsg" class="msg" hidden></p>
+      <div class="row subtle">
+        <button id="scratchBtn" class="link">Write your own recipe</button>
+        <button id="exampleBtn" class="link">Try an example</button>
+      </div>
+    </div>
+
+    <div id="recipeView" hidden>
+      <div class="recipe-head">
+        <h2 id="rTitle"></h2>
+        <p id="rSource" class="source"></p>
+        <p id="rServings" class="servings"></p>
+      </div>
+
+      <div class="scale card" aria-label="Batch size">
+        <label for="mult">Batch ×</label>
+        <input id="mult" type="number" inputmode="decimal" step="0.25" min="0.1" value="1">
+        <div class="quick">
+          <button data-mult="0.5">½×</button>
+          <button data-mult="1">1×</button>
+          <button data-mult="2">2×</button>
+          <button data-mult="3">3×</button>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <h3>Ingredients</h3>
+        <button id="selectAll" class="link">Select all</button>
+      </div>
+      <p class="tiny">Tap ingredients to add them to your shopping list.</p>
+      <ul id="ingredients" class="ingredients"></ul>
+
+      <h3>Method</h3>
+      <ol id="steps" class="steps"></ol>
+
+      <div class="actions">
+        <button id="saveBtn" class="primary">Save recipe</button>
+        <button id="editBtn">Edit</button>
+        <button id="originalBtn">See original</button>
+        <button id="newBtn">New recipe</button>
+      </div>
+    </div>
+
+    <div id="editView" hidden>
+      <h2 id="editHeading">Edit recipe</h2>
+      <label class="field">Title<input id="eTitle" type="text"></label>
+      <label class="field">Servings / yield<input id="eServings" type="text" placeholder="e.g. 4 servings, or Makes 24 cookies"></label>
+      <label class="field">Source (link or name)<input id="eSource" type="text" placeholder="optional"></label>
+      <label class="field">Ingredients <span class="tiny">one per line; end a line with “:” to make a heading</span>
+        <textarea id="eIngredients" rows="10" placeholder="For the sauce:&#10;2 tbsp olive oil&#10;400 g tinned tomatoes"></textarea></label>
+      <label class="field">Method <span class="tiny">one step per line</span>
+        <textarea id="eSteps" rows="10"></textarea></label>
+      <p class="tiny">Imperial amounts you type are converted to metric when you save.</p>
+      <div class="actions">
+        <button id="eSave" class="primary">Save</button>
+        <button id="eCancel">Cancel</button>
+      </div>
+    </div>
+
+    <div id="selBar" class="selbar" hidden>
+      <span id="selCount"></span>
+      <button id="selClear" class="link">Clear</button>
+      <button id="addSel" class="primary">Add to shopping list</button>
+    </div>
+  </section>
+
+  <!-- PLAN -->
+  <section id="tab-plan" class="tab" hidden>
+    <div class="week-nav">
+      <button id="prevWeek" aria-label="Previous week">‹</button>
+      <h2 id="weekLabel"></h2>
+      <button id="nextWeek" aria-label="Next week">›</button>
+    </div>
+    <div id="week" class="week"></div>
+    <div class="actions">
+      <button id="makeList" class="primary">Make shopping list</button>
+    </div>
+  </section>
+
+  <!-- SHOPPING -->
+  <section id="tab-list" class="tab" hidden>
+    <form id="addItemForm" class="add-item">
+      <input id="addItemInput" type="text" placeholder="Add an item, e.g. 2 lemons">
+      <button class="primary" type="submit">Add</button>
+    </form>
+    <ul id="shopList" class="shop"></ul>
+    <p id="shopEmpty" class="empty">Your shopping list is empty. Tap ingredients in a recipe, or use <b>Make shopping list</b> on the Plan tab.</p>
+    <div class="actions">
+      <button id="shareList" class="primary">Share</button>
+      <button id="copyList">Copy</button>
+      <button id="clearTicked">Clear ticked</button>
+      <button id="clearList">Clear all</button>
+    </div>
+  </section>
+
+  <!-- SAVED -->
+  <section id="tab-saved" class="tab" hidden>
+    <ul id="savedList" class="saved"></ul>
+    <p id="savedEmpty" class="empty">No saved recipes yet. Clean up a recipe and tap <b>Save recipe</b>.</p>
+  </section>
+</main>
+
+<dialog id="modal">
+  <div class="modal-head"><h2 id="modalTitle"></h2><button id="modalClose" class="link" aria-label="Close">✕</button></div>
+  <div id="modalBody"></div>
+  <div id="modalFoot" class="actions"></div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

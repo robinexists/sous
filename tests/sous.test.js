@@ -1,0 +1,189 @@
+import { test, eq, ok } from './harness.js';
+import { parseNum, convertText, formatAmount, fmtFrac, toMetric } from '../js/units.js';
+import { parseIngredient, parseRecipe, parseServings } from '../js/parser.js';
+import { formatIngredient, formatServings, toShoppingEntry, addToList, formatEntry, ingredientsToText } from '../js/scale.js';
+import { BA_PASTE, BLOG_PASTE, JSONLD_HTML, HEADERLESS } from './fixtures.js';
+
+const fmt = (line, mult = 1) => formatIngredient(parseIngredient(line), mult).text;
+
+// ---------------------------------------------------------------- numbers
+test('parses fractions, mixed numbers and decimals', () => {
+  eq(parseNum('1 1/2'), 1.5); eq(parseNum('1½'), 1.5); eq(parseNum('½'), 0.5);
+  eq(parseNum('1-1/2'), 1.5); eq(parseNum('2.5'), 2.5); eq(parseNum('3/4'), 0.75); eq(parseNum('1 ½'), 1.5);
+});
+test('formats nice fractions', () => {
+  eq(fmtFrac(1.5), '1½'); eq(fmtFrac(0.25), '¼'); eq(fmtFrac(0.33), '⅓'); eq(fmtFrac(2), '2'); eq(fmtFrac(12.5), '12½');
+});
+
+// ---------------------------------------------------------------- unit conversion
+test('weights convert to g and kg', () => {
+  eq(fmt('2 lb. skinless, boneless chicken thighs'), '910 g skinless, boneless chicken thighs');
+  eq(fmt('12 oz semisweet chocolate chips'), '340 g semisweet chocolate chips');
+  eq(fmt('1 1/2 lb potatoes'), '680 g potatoes');
+  eq(fmt('3 lb. pork shoulder'), '1.35 kg pork shoulder');
+});
+test('cups of dry goods use densities; liquids stay in ml', () => {
+  eq(fmt('2 ¼ cups all-purpose flour'), '280 g all-purpose flour');
+  eq(fmt('1 cup packed light brown sugar'), '215 g packed light brown sugar');
+  eq(fmt('1½ cups jasmine rice'), '290 g jasmine rice');
+  eq(fmt('1/2 cup chopped walnuts optional'), '60 g chopped walnuts optional');
+  eq(fmt('¼ cup unseasoned rice vinegar'), '60 ml unseasoned rice vinegar');
+  eq(fmt('1 cup whole milk'), '240 ml whole milk');
+  eq(fmt('2-3 cups water'), '470–710 ml water');
+  eq(fmt('1 quart chicken stock'), '950 ml chicken stock');
+  eq(fmt('8 cups vegetable broth'), '1.9 l vegetable broth');
+});
+test('butter sticks and redundant measures', () => {
+  eq(fmt('1 cup (2 sticks) unsalted butter'), '225 g unsalted butter');
+  eq(fmt('1 stick butter, softened'), '115 g butter, softened');
+  eq(fmt('4 Tbsp. (½ stick) unsalted butter'), '4 tbsp unsalted butter');
+});
+test('metric given in the line wins', () => {
+  eq(fmt('1 cup (125 g) flour'), '125 g flour');
+  eq(fmt('2 cups/480 ml milk'), '480 ml milk');
+  eq(fmt('200g plain flour'), '200 g plain flour');
+});
+test('cans and sizes', () => {
+  eq(fmt('1 (14-oz.) can unsweetened coconut milk'), '1 (400 g) can unsweetened coconut milk');
+  eq(fmt('2 (28-oz.) cans whole peeled tomatoes'), '2 (790 g) cans whole peeled tomatoes');
+  eq(fmt('2 15-oz. cans chickpeas, rinsed'), '2 (430 g) cans chickpeas, rinsed');
+  eq(fmt('1 2-inch piece ginger, peeled'), '1 (5 cm) piece ginger, peeled');
+});
+test('spoons stay as tbsp/tsp, including alternatives', () => {
+  eq(fmt('1 Tbsp. Diamond Crystal or 1¾ tsp. Morton kosher salt'), '1 tbsp Diamond Crystal or 1¾ tsp Morton kosher salt');
+  eq(fmt('1 teaspoon baking soda'), '1 tsp baking soda');
+  eq(fmt('2 T olive oil'), '2 tbsp olive oil');
+});
+test('items without amounts pass through', () => {
+  eq(fmt('Kosher salt and freshly ground pepper'), 'Kosher salt and freshly ground pepper');
+  eq(fmt('A pinch of saffron'), '1 pinch saffron');
+});
+test('oven temperatures, sizes and amounts in method text', () => {
+  eq(convertText('Preheat oven to 425°.'), 'Preheat oven to 220°C.');
+  eq(convertText('Preheat the oven to 350°F (180°C).'), 'Preheat the oven to 180°C.');
+  eq(convertText('Heat oven to 375 degrees F.'), 'Heat oven to 190°C.');
+  eq(convertText('until a thermometer registers 165°F'), 'until a thermometer registers 74°C');
+  eq(convertText('Grease a 9x13-inch baking dish.'), 'Grease a 23 x 33 cm baking dish.');
+  eq(convertText('Cut into 1-inch pieces.'), 'Cut into 2.5 cm pieces.');
+  eq(convertText('Heat a 12" skillet.'), 'Heat a 30 cm skillet.');
+  eq(convertText('Roll out to ¼-inch-thick.'), 'Roll out to 5 mm thick.');
+  eq(convertText('Add 1 cup water and 8 oz. pasta.'), 'Add 240 ml water and 225 g pasta.');
+  eq(convertText('Whisk in ½ cup sugar.'), 'Whisk in 100 g sugar.');
+  eq(convertText('Rotate the pan 180 degrees.'), 'Rotate the pan 180 degrees.');
+  eq(convertText('Bake at 200°C for 20 minutes.'), 'Bake at 200°C for 20 minutes.');
+});
+
+// ---------------------------------------------------------------- scaling
+test('scaling rescales amounts and switches units', () => {
+  eq(fmt('1 (14-oz.) can coconut milk', 2), '2 (400 g) cans coconut milk');
+  eq(fmt('4 Tbsp. unsalted butter', 3), '170 g unsalted butter');
+  eq(fmt('1 Tbsp. Diamond Crystal or 1¾ tsp. Morton kosher salt', 2), '2 tbsp Diamond Crystal or 3½ tsp Morton kosher salt');
+  eq(fmt('2 large eggs', 0.5), '1 large egg');
+  eq(fmt('1 lemon', 2), '2 lemons');
+  eq(fmt('1 1/2 lb potatoes', 2), '1.35 kg potatoes');
+  eq(fmt('2-3 cups water', 1.5), '0.7–1.05 l water');
+  eq(fmt('1 tsp salt', 3), '1 tbsp salt');
+  eq(fmt('½ cup granulated sugar', 1.5), '150 g granulated sugar');
+});
+test('servings scale', () => {
+  eq(formatServings(parseServings('4 servings'), 1.5), '6 servings');
+  eq(formatServings(parseServings('Serves 4 to 6'), 2), 'Serves 8–12');
+  eq(formatServings(parseServings('Makes about 24 cookies'), 0.5), 'Makes about 12 cookies');
+  eq(formatServings(parseServings('Servings: 4'), 1), '4 servings');
+});
+
+// ---------------------------------------------------------------- shopping list
+test('shopping list combines matching units', () => {
+  const egg = parseIngredient('2 large eggs');
+  let list = addToList([], [toShoppingEntry(egg, 1), toShoppingEntry(egg, 1)]);
+  eq(list.length, 1); eq(formatEntry(list[0]), '4 large eggs');
+  list = addToList(list, [toShoppingEntry(parseIngredient('1 cup (125 g) flour')), toShoppingEntry(parseIngredient('200 g flour'))]);
+  eq(list.length, 2); eq(formatEntry(list[1]), '330 g flour');
+  list = addToList(list, [toShoppingEntry(parseIngredient('1 tbsp olive oil')), toShoppingEntry(parseIngredient('1 tsp olive oil'))]);
+  eq(formatEntry(list[2]), '4 tsp olive oil');
+  list = addToList(list, [toShoppingEntry(parseIngredient('1 cup olive oil'))]);
+  eq(list.length, 4, 'ml does not merge with spoons');
+  list[0].checked = true;
+  list = addToList(list, [toShoppingEntry(egg, 1)]);
+  eq(list.length, 5, 'ticked items are not merged into');
+});
+test('shopping entries are scaled and named without prep notes', () => {
+  const e = toShoppingEntry(parseIngredient('1 large onion, finely chopped'), 2);
+  eq(formatEntry(e), '2 large onions');
+  eq(formatEntry(toShoppingEntry(parseIngredient('2 lb. chicken thighs'), 1.5)), '1.35 kg chicken thighs');
+  eq(formatEntry(toShoppingEntry(parseIngredient('2 lb bone-in, skin-on chicken thighs'))), '910 g bone-in, skin-on chicken thighs');
+  eq(formatEntry(toShoppingEntry(parseIngredient('4 garlic cloves, smashed'))), '4 garlic cloves');
+});
+
+// ---------------------------------------------------------------- whole pastes
+test('Bon Appétit-style paste', () => {
+  const r = parseRecipe(BA_PASTE);
+  eq(r.title, 'Crispy Gochujang Chicken Thighs With Charred Scallions');
+  eq(formatServings(r.servings), '4 servings');
+  const items = r.ingredients.filter((i) => i.type === 'item');
+  eq(items.length, 11);
+  eq(r.ingredients.filter((i) => i.type === 'heading').map((h) => h.text), ['Sauce']);
+  eq(formatIngredient(items[4]).text, '1 bunch scallions, trimmed');
+  eq(r.steps.length, 5);
+  eq(r.steps[0].text.startsWith('Preheat oven to 220°C.'), true);
+  ok(r.steps[1].text.includes('2.5 cm pieces') && r.steps[1].text.includes('74°C'), r.steps[1].text);
+  ok(r.steps[2].text.includes('240 ml water'), r.steps[2].text);
+  eq(r.source.name, 'Bon Appétit');
+});
+test('food-blog paste with story, ads, nutrition and comments', () => {
+  const r = parseRecipe(BLOG_PASTE);
+  eq(r.title, 'Brown Butter Chocolate Chip Cookies');
+  eq(formatServings(r.servings), '24 cookies');
+  const texts = r.ingredients.map((i) => (i.type === 'heading' ? `# ${i.text}` : formatIngredient(i).text));
+  eq(texts, [
+    '225 g unsalted butter', '280 g all-purpose flour', '1 tsp baking soda', '1 tsp fine sea salt',
+    '215 g packed light brown sugar', '100 g granulated sugar', '2 large eggs room temperature',
+    '1 tbsp vanilla extract', '340 g semisweet chocolate chips', '60 g chopped walnuts optional',
+    '# For the topping', 'Flaky sea salt',
+  ]);
+  eq(r.steps.length, 5);
+  eq(r.steps[0].text, 'Preheat the oven to 180°C. Line two baking sheets with parchment paper.');
+  ok(r.steps[4].text.includes('5 cm apart'), r.steps[4].text);
+  ok(!r.steps.some((s) => /Nutrition|Calories|Instagram|Sarah/.test(s.text)), 'junk removed');
+});
+test('JSON-LD in pasted HTML is used first', () => {
+  const r = parseRecipe(JSONLD_HTML);
+  eq(r.via, 'json-ld');
+  eq(r.title, 'Creamy Lemon Pasta');
+  eq(formatServings(r.servings), '4 servings');
+  eq(r.ingredients.map((i) => formatIngredient(i).text), [
+    '450 g spaghetti', '120 ml heavy cream', '2 tbsp unsalted butter', '100 g finely grated Parmesan', '2 lemons, zested and juiced',
+  ]);
+  eq(r.steps.map((s) => s.type), ['step', 'heading', 'step', 'step']);
+  ok(r.steps[2].text.includes('30 cm skillet'), r.steps[2].text);
+  eq(r.source.url, 'https://example.com/lemon-pasta/');
+});
+test('JSON-LD from the clipboard HTML beats the plain text', () => {
+  const r = parseRecipe('some messy text', { html: JSONLD_HTML });
+  eq(r.title, 'Creamy Lemon Pasta');
+});
+test('paste with no headings at all', () => {
+  const r = parseRecipe(HEADERLESS);
+  eq(r.title, 'Quick Tomato Soup');
+  eq(r.ingredients.map((i) => formatIngredient(i).text), [
+    '2 tbsp olive oil', '1 onion, chopped', '2 (790 g) cans whole peeled tomatoes', '470 ml vegetable stock',
+  ]);
+  eq(r.steps.length, 2);
+});
+test('a bare link explains that it cannot be fetched', () => {
+  eq(parseRecipe('https://www.bonappetit.com/recipe/something').error, 'url');
+  eq(parseRecipe('Check out this recipe\nhttps://www.bonappetit.com/recipe/something').error, 'url');
+});
+test('editor text round-trips', () => {
+  const r = parseRecipe(BLOG_PASTE);
+  const txt = ingredientsToText(r.ingredients);
+  ok(txt.includes('For the topping:'), txt);
+  const again = txt.split('\n').map((l) => formatIngredient(parseIngredient(l)).text);
+  eq(again[0], '225 g unsalted butter');
+  eq(again[1], '280 g all-purpose flour');
+});
+test('toMetric keeps spoons with density for later', () => {
+  const m = toMetric(2, null, 'tbsp', 'butter');
+  eq(m.unit, 'tbsp'); eq(m.density, 227);
+  eq(formatAmount(1500, null, 'g'), '1.5 kg');
+});

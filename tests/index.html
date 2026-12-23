@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sous tests</title>
+<style>body{font:14px/1.4 system-ui,sans-serif;margin:16px}.ok{color:#2a7a2a}.fail{color:#b00020;white-space:pre-wrap}</style>
+</head><body><h1>Sous tests</h1><p id="sum">Running…</p><ul id="out"></ul>
+<script type="module">
+import { runAll } from './harness.js';
+import './sous.test.js';
+const res = await runAll();
+const out = document.getElementById('out');
+for (const r of res) {
+  const li = document.createElement('li');
+  li.className = r.ok ? 'ok' : 'fail';
+  li.textContent = r.ok ? `✓ ${r.name}` : `✗ ${r.name}\n   ${r.error}`;
+  out.appendChild(li);
+}
+const failed = res.filter((r) => !r.ok).length;
+document.getElementById('sum').textContent = `${res.length - failed}/${res.length} passed`;
+window.__results = res;
+</script></body></html>
