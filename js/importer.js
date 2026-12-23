@@ -32,6 +32,20 @@ export function encodeSousExport(recipe) {
   const { id, ...rest } = recipe;
   return JSON.stringify({ sous: 1, recipe: rest });
 }
+export function encodeSousBundle(recipes) {
+  return JSON.stringify({ sous: 1, recipes: recipes.map(({ id, ...rest }) => rest) });
+}
+// One recipe or a whole set, as copied from another copy of Sous -> array of recipes (or null)
+export function decodeSousAny(text) {
+  const t = String(text || '').trim();
+  if (!t.startsWith('{"sous":')) return null;
+  try {
+    const o = JSON.parse(t);
+    const list = Array.isArray(o.recipes) ? o.recipes : o.recipe ? [o.recipe] : [];
+    const ok = list.filter((r) => r && Array.isArray(r.ingredients));
+    return ok.length ? ok : null;
+  } catch { return null; }
+}
 export function decodeSousExport(text) {
   const t = String(text || '').trim();
   if (!t.startsWith('{"sous":')) return null;

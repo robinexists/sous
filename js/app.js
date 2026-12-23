@@ -5,7 +5,7 @@ import {
   formatIngredient, formatServings, toShoppingEntry, addToList, formatEntry, listToText,
   ingredientsToText, stepsToText, stepText, TAG_GROUPS, STATUS_TAGS, customLabels, normTag, recipeMatches,
 } from './scale.js';
-import { RELAY, findUrl, isLinkOnly, decodeImportHash, encodeSousExport, decodeSousExport, bookmarkletCode } from './importer.js';
+import { RELAY, findUrl, isLinkOnly, decodeImportHash, encodeSousExport, encodeSousBundle, decodeSousAny, bookmarkletCode } from './importer.js';
 import { cacheImage, imageSrc, deleteImage, forgetImageUrl } from './images.js';
 
 const $ = (id) => document.getElementById(id);
@@ -192,8 +192,8 @@ function makeOriginal(parsed, rawText) {
 function clean() {
   const text = $('pasteBox').value;
   if (!text.trim() && !state.pasteHtml) { showMsg('Paste a recipe into the box first.'); return; }
-  const shared = decodeSousExport(text);
-  if (shared) { loadImported({ ...shared, id: null }, true); toast('Recipe added'); return; }
+  const shared = decodeSousAny(text);
+  if (shared) { importBundle(shared); $('pasteBox').value = ''; return; }
   if (isLinkOnly(text) && !state.pasteHtml) { importFromUrl(findUrl(text)); return; }
   const parsed = parseRecipe(text, { html: state.pasteHtml });
   if (parsed.error === 'url') { importFromUrl(findUrl(text)); return; }
@@ -221,6 +221,20 @@ $('pasteBox').addEventListener('paste', (e) => {
   const wasEmpty = !$('pasteBox').value.trim();
   if (wasEmpty) setTimeout(clean, 60);
 });
+async function readClipboard() {
+  let text = '', html = '';
+  if (navigator.clipboard && navigator.clipboard.read) {
+    try {
+      const items = await navigator.clipboard.read();
+      for (const it of items) {
+        if (it.types.includes('text/html')) html = await (await it.getType('text/html')).text();
+        if (it.types.includes('text/plain')) text = await (await it.getType('text/plain')).text();
+      }
+    } catch { /* fall through */ }
+  }
+  if (!text && navigator.clipboard && navigator.clipboard.readText) text = await navigator.clipboard.readText();
+  return { text, html };
+}
 $('clipBtn').addEventListener('click', async () => {
   try {
     let text = '', html = '';
@@ -633,13 +647,49 @@ function handleIncoming() {
   if (q.get('text')) { history.replaceState(null, '', location.pathname); $('pasteBox').value = q.get('text'); clean(); return true; }
   return false;
 }
+const browserName = () => (/CriOS/.test(navigator.userAgent) ? 'Chrome' : /FxiOS/.test(navigator.userAgent) ? 'Firefox' : /EdgiOS/.test(navigator.userAgent) ? 'Edge' : 'Safari');
 function iosCopyNote() {
-  openModal('Saved in Safari', `<p>The recipe is saved in Sous here in Safari.</p>
-    <p>On iPhone, the Sous icon on your home screen keeps its own separate copy of your recipes. To add this recipe there too, tap <b>Copy for home-screen app</b>, then open Sous from your home screen and paste it into the box.</p>`,
-  [{ label: 'Copy for home-screen app', primary: true, onClick: async () => {
-    const ok = await copyText(encodeSousExport(state.recipe)); closeModal(); toast(ok ? 'Copied: now paste it in the home-screen app' : 'Couldn’t copy');
+  const b = browserName();
+  openModal(`Saved in Sous in ${b}`, `<p>This recipe is saved in Sous here in ${b}.</p>
+    <p><b>Using the Sous icon on your home screen?</b> iPhone keeps a separate list there. To add this recipe to it:</p>
+    <ol><li>Tap <b>Copy for home-screen Sous</b> below.</li><li>Open Sous from your home screen.</li><li>Tap <b>Paste</b> on the Recipe tab (or <b>Paste recipes</b> on the Saved tab) and allow it.</li></ol>
+    <p id="handoffMsg" class="msg" hidden></p>`,
+  [{ label: 'Copy for home-screen Sous', primary: true, id: 'handoffBtn', onClick: async () => {
+    const ok = await copyText(encodeSousExport(state.recipe));
+    $('handoffBtn').textContent = ok ? 'Copied ✓' : 'Copy for home-screen Sous';
+    $('handoffMsg').hidden = false;
+    $('handoffMsg').textContent = ok ? 'Copied. Now open Sous from your home screen and tap Paste.' : 'Your browser wouldn’t let Sous copy. Try again, or use Copy all recipes on the Saved tab.';
   } }, { label: 'Done', onClick: closeModal }]);
 }
+// Add recipes copied from another copy of Sous; same recipe again replaces the old one
+function importBundle(list) {
+  const keyOf = (r) => `${(r.title || '').toLowerCase()}|${r.source && r.source.url || ''}|${r.createdAt || ''}`;
+  let added = 0, updated = 0, last = null;
+  for (const raw of list) {
+    const r = JSON.parse(JSON.stringify(raw));
+    const existing = recipes.find((x) => keyOf(x) === keyOf(r));
+    r.id = existing ? existing.id : null;
+    if (existing) { forgetImageUrl(existing.id); updated++; } else added++;
+    upsertRecipe(r);
+    last = r;
+  }
+  if (list.length === 1) { state.recipe = JSON.parse(JSON.stringify(last)); state.mult = last.mult || 1; state.selected.clear(); saveCurrent(); showTab('recipe'); }
+  else showTab('saved');
+  toast(list.length === 1 ? (updated ? 'Recipe updated' : 'Recipe added') : `Added ${added}, updated ${updated} recipes`);
+}
+$('copyAllBtn').addEventListener('click', async () => {
+  if (!recipes.length) { toast('No saved recipes yet'); return; }
+  const ok = await copyText(encodeSousBundle(recipes));
+  toast(ok ? `Copied ${recipes.length} recipe${recipes.length > 1 ? 's' : ''}. Open the other Sous and tap Paste recipes` : 'Couldn’t copy');
+});
+$('pasteRecipesBtn').addEventListener('click', async () => {
+  try {
+    const { text } = await readClipboard();
+    const list = decodeSousAny(text);
+    if (!list) { toast('No Sous recipes on the clipboard. Copy them in the other Sous first'); return; }
+    importBundle(list);
+  } catch { toast('Couldn’t read the clipboard'); }
+});
 
 $('sendSetupBtn').addEventListener('click', () => {
   const code = bookmarkletCode(location.origin + location.pathname.replace(/index\.html$/, ''));

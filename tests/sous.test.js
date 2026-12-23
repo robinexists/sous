@@ -190,7 +190,7 @@ test('toMetric keeps spoons with density for later', () => {
 
 // ---------------------------------------------------------------- link import, photos, tags
 import { imageFromLd, ogImage } from '../js/parser.js';
-import { findUrl, isLinkOnly, decodeImportHash, encodeSousExport, decodeSousExport, bookmarkletCode } from '../js/importer.js';
+import { findUrl, isLinkOnly, decodeImportHash, encodeSousExport, decodeSousExport, encodeSousBundle, decodeSousAny, bookmarkletCode } from '../js/importer.js';
 import { recipeMatches, customLabels } from '../js/scale.js';
 
 test('recipe photo comes from JSON-LD or og:image', () => {
@@ -291,4 +291,13 @@ test('recipe-plugin clutter is tidied but the original is kept', () => {
   eq(it.raw, '1 tsp baking soda (, sifted (bi-carbonate soda) (Note 1))');
   eq(fmt('1/2 tsp cooking salt ((half for table salt))'), '½ tsp cooking salt (half for table salt)');
   eq(fmt('80g (5 tbsp) unsalted butter (, melted)'), '80 g unsalted butter (melted)');
+});
+
+test('copy all recipes and paste them into another Sous', () => {
+  const a = { id: '1', title: 'A', ingredients: [parseIngredient('1 cup milk')], steps: [] };
+  const b = { id: '2', title: 'B', ingredients: [], steps: [], made: true };
+  const list = decodeSousAny(encodeSousBundle([a, b]));
+  eq(list.map((r) => r.title), ['A', 'B']); eq(list[0].id, undefined); eq(list[1].made, true);
+  eq(decodeSousAny(encodeSousExport(a)).map((r) => r.title), ['A'], 'single recipe works too');
+  eq(decodeSousAny('hello'), null);
 });
