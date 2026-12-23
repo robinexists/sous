@@ -6,6 +6,7 @@
 <script type="module">
 import { runAll } from './harness.js';
 import './sous.test.js';
+import './sync.test.js';
 const res = await runAll();
 const out = document.getElementById('out');
 for (const r of res) {

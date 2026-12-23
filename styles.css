@@ -25,7 +25,17 @@ body {
   padding-bottom: calc(90px + env(safe-area-inset-bottom));
 }
 button, input, textarea { font: inherit; color: inherit; }
-.top { padding: calc(10px + env(safe-area-inset-top)) 16px 4px; max-width: 720px; margin: 0 auto; }
+.top { padding: calc(10px + env(safe-area-inset-top)) 16px 4px; max-width: 720px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; }
+.seg.scope { display: flex; margin: 0 0 10px; }
+.seg.scope button { flex: 1; }
+.by { color: var(--accent); font-weight: 600; }
+.account-btn { padding: 6px 12px; font-size: 14px; font-weight: 700; border-radius: 18px; }
+.account-btn[hidden] { display: none; }
+.account-btn.in { width: 36px; height: 36px; padding: 0; border-radius: 50%; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-size: 16px; }
+.account-btn.busy { opacity: .6; }
+.auth-form .actions { margin-top: 8px; }
+.auth-form .field input { width: 100%; }
+#forgotBtn { margin-top: 10px; }
 .top h1 { margin: 0; font-size: 26px; letter-spacing: .5px; color: var(--ink); font-weight: 800; }
 .top h1::after { content: "."; color: var(--accent); }
 .tabs {

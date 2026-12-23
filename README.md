@@ -21,6 +21,28 @@ https://robinexists.github.io/sous/
 
 On iPhone, open it in Safari, tap **Share**, then **Add to Home Screen**. On Android, open it in Chrome, tap **⋮**, then **Add to Home screen** (or **Install app**).
 
+## Accounts, sync and shared recipes (optional)
+
+With accounts switched on, each person signs in with an email and password. Their recipes,
+shopping list and week plan are saved to their account and show up on every device where they
+sign in. Nobody else can see them. People can also tap **Add to shared database** on a recipe.
+Everyone signed in can then find it under **Saved → Everyone's**, with the sharer's username.
+Only the person who shared a recipe can change it or stop sharing it, and others can save
+their own copy. Without accounts, Sous keeps everything on the device, as before.
+
+Accounts run on Google Firebase (free Spark plan, no card needed). One-time setup:
+
+1. Go to https://console.firebase.google.com, click **Create a project**, name it (e.g. `sous`) and switch off Google Analytics.
+2. **Build → Authentication → Get started → Email/Password**: switch on the first toggle and click **Save**.
+3. **Authentication → Settings → Authorized domains → Add domain**: `robinexists.github.io`.
+4. **Build → Firestore Database → Create database**: pick a location near you (e.g. `europe-west2`, London) and **Start in production mode**.
+5. In Firestore, open the **Rules** tab, replace everything with the contents of [`firestore.rules`](firestore.rules), and click **Publish**.
+6. Click the gear icon → **Project settings** → **Your apps** → the web icon `</>`. Name it `Sous` and click **Register app** (no Hosting needed). Copy the `firebaseConfig = { ... }` block into [`js/firebase-config.js`](js/firebase-config.js).
+
+The values in `firebaseConfig` are not secret: they only say which Firebase project to use.
+The rules in step 5 decide who can read and write what. Anyone who finds the site can create
+an account, but an account can only see its own recipes plus the shared ones.
+
 ## Development
 
 Plain HTML/CSS/JS ES modules with no build step. To run it locally:

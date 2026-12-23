@@ -1,6 +1,7 @@
 // Run with: node tests/run.mjs
 import { runAll } from './harness.js';
 import './sous.test.js';
+import './sync.test.js';
 
 const results = await runAll();
 let failed = 0;

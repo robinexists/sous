@@ -8,6 +8,7 @@ import {
 import { RELAY, findUrl, isLinkOnly, decodeImportHash, encodeSousExport, encodeSousBundle, decodeSousAny, bookmarkletCode } from './importer.js';
 import { cacheImage, imageSrc, deleteImage, forgetImageUrl } from './images.js';
 import { estimateProtein, formatProtein } from './nutrition.js';
+import * as sync from './sync.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,6 +27,8 @@ const state = {
   weekOffset: 0,
   pasteHtml: '',
   editing: false,
+  savedScope: 'mine',
+  sharedList: null,
 };
 let recipes = load(KEYS.recipes, []);
 let shopList = load(KEYS.list, []);
@@ -39,9 +42,9 @@ document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('clic
 renderUnits();
 
 const saveCurrent = () => store(KEYS.current, { recipe: state.recipe, mult: state.mult });
-const saveRecipes = () => store(KEYS.recipes, recipes);
-const saveList = () => { store(KEYS.list, shopList); renderBadge(); };
-const savePlan = () => store(KEYS.plan, plan);
+const saveRecipes = () => { store(KEYS.recipes, recipes); sync.changed('recipes'); };
+const saveList = () => { store(KEYS.list, shopList); renderBadge(); sync.changed('list'); };
+const savePlan = () => { store(KEYS.plan, plan); sync.changed('plan'); };
 
 // ---------------------------------------------------------------- toast & modal
 let toastTimer;
@@ -99,6 +102,7 @@ function renderRecipe() {
   else if (src.name) bits.push(`From ${esc(src.name)}`);
   else bits.push(r.original ? 'Pasted recipe' : 'Your recipe');
   if (r.edited && r.original) bits.push('edited');
+  if (r.sharedBy) bits.push(`Shared by <span class="by">${esc(r.sharedBy)}</span>`);
   $('rSource').innerHTML = bits.join(' · ');
   $('rServings').textContent = formatServings(r.servings, state.mult);
   $('rServings').hidden = !r.servings;
@@ -131,6 +135,11 @@ function renderRecipe() {
     img.src = src;
   });
   $('originalBtn').hidden = !r.original;
+  const othersCopy = r.sharedFrom && !(r.id && recipes.some((x) => x.id === r.id));
+  $('shareBtn').hidden = !sync.syncAvailable() || othersCopy;
+  $('shareBtn').textContent = r.shared ? 'Shared ✓' : 'Add to shared database';
+  $('shareBtn').classList.toggle('on', !!r.shared);
+  if (othersCopy) $('saveBtn').textContent = 'Save to my recipes';
 }
 
 function renderProtein() {
@@ -333,10 +342,12 @@ function upsertRecipe(r) {
   const now = new Date().toISOString();
   if (!r.id) r.id = uid();
   r.updatedAt = now;
+  delete r.sharedFrom; // once saved it's your own copy
   const copy = JSON.parse(JSON.stringify({ ...r, mult: state.mult }));
   const i = recipes.findIndex((x) => x.id === r.id);
   if (i >= 0) recipes[i] = copy; else recipes.unshift(copy);
   saveRecipes();
+  if (copy.shared && sync.currentUser()) sync.shareRecipe(copy).then(() => { state.sharedList = null; }).catch(() => {});
   if (r.image) cacheImage(r.id, r.image).then((ok) => { if (ok && state.recipe && state.recipe.id === r.id) renderRecipe(); });
 }
 $('saveBtn').addEventListener('click', () => {
@@ -466,6 +477,13 @@ $('clearList').addEventListener('click', () => {
 state.savedQuery = '';
 state.savedTags = new Set();
 function renderSaved() {
+  const scopeOn = sync.syncAvailable();
+  $('savedScope').hidden = !scopeOn;
+  document.querySelectorAll('#savedScope button').forEach((b) => b.classList.toggle('on', b.dataset.scope === state.savedScope));
+  $('sharedMsg').hidden = true;
+  if (scopeOn && state.savedScope === 'everyone') { renderEveryone(); return; }
+  $('savedSearch').placeholder = 'Search saved recipes';
+  $('copyAllBtn').parentElement.hidden = false; $('copyAllBtn').parentElement.nextElementSibling.hidden = false;
   // filter chips
   const groups = [{ label: 'Status', tags: STATUS_TAGS }, ...TAG_GROUPS.map((g) => ({ label: g.label, tags: g.tags })), { label: 'Labels', tags: customLabels(recipes) }].filter((g) => g.tags.length);
   $('savedFilters').innerHTML = groups.map((g) => `<div class="filter-group"><span class="fg-label">${esc(g.label)}</span>${g.tags.map((t) => `<button class="chip${state.savedTags.has(t) ? ' on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>`).join('');
@@ -476,7 +494,7 @@ function renderSaved() {
   $('savedList').innerHTML = sorted.map((r) => {
     const from = r.source && (r.source.name || hostOf(r.source.url)) || (r.original ? 'pasted' : 'your recipe');
     const tags = (r.tags || []).map((t) => `<span class="tag small">${esc(t)}</span>`).join('');
-    return `<li data-id="${esc(r.id)}"><img class="thumb" alt="" hidden data-id="${esc(r.id)}"><button class="open">${esc(r.title || 'Untitled')}<span class="meta">${r.made ? '<span class="made-badge">✓ Made</span> · ' : ''}${esc(from)}${r.edited ? ' · edited' : ''}</span>${tags ? `<span class="tags">${tags}</span>` : ''}</button>
+    return `<li data-id="${esc(r.id)}"><img class="thumb" alt="" hidden data-id="${esc(r.id)}"><button class="open">${esc(r.title || 'Untitled')}<span class="meta">${r.made ? '<span class="made-badge">✓ Made</span> · ' : ''}${r.shared ? 'Shared · ' : ''}${esc(from)}${r.edited ? ' · edited' : ''}</span>${tags ? `<span class="tags">${tags}</span>` : ''}</button>
       <button class="del link" aria-label="Delete">Delete</button></li>`;
   }).join('');
   $('savedEmpty').hidden = recipes.length > 0;
@@ -486,6 +504,99 @@ function renderSaved() {
     imageSrc(r).then((src) => { if (!src) return; img.onload = () => { img.hidden = false; }; img.src = src; });
   }
 }
+// Everyone's shared recipes
+async function renderEveryone() {
+  $('copyAllBtn').parentElement.hidden = true; $('copyAllBtn').parentElement.nextElementSibling.hidden = true;
+  $('savedEmpty').hidden = true; $('savedNone').hidden = true;
+  $('savedSearch').placeholder = 'Search everyone’s recipes';
+  const say = (html) => { $('sharedMsg').hidden = !html; $('sharedMsg').innerHTML = html || ''; };
+  const me = sync.currentUser();
+  if (!me) {
+    $('savedSearch').hidden = true; $('savedFilters').hidden = true; $('savedList').innerHTML = '';
+    say('Sign in to see the recipes everyone has shared. <button class="link" id="sharedSignIn">Sign in</button>');
+    $('sharedSignIn').addEventListener('click', openAccount);
+    return;
+  }
+  $('savedSearch').hidden = false;
+  if (!state.sharedList) {
+    $('savedList').innerHTML = '<li class="tiny">Loading shared recipes…</li>';
+    try { state.sharedList = await sync.listShared(); } catch (e) {
+      $('savedList').innerHTML = ''; say(`Couldn’t load shared recipes. ${esc(sync.authMessage(e))}`); return;
+    }
+    if (state.savedScope !== 'everyone' || state.tab !== 'saved') return;
+  }
+  const all = state.sharedList;
+  const groups = [...TAG_GROUPS.map((g) => ({ label: g.label, tags: g.tags })), { label: 'Labels', tags: customLabels(all) }].filter((g) => g.tags.length);
+  $('savedFilters').innerHTML = groups.map((g) => `<div class="filter-group"><span class="fg-label">${esc(g.label)}</span>${g.tags.map((t) => `<button class="chip${state.savedTags.has(t) ? ' on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>`).join('');
+  $('savedFilters').hidden = !all.length;
+  const tags = [...state.savedTags].filter((t) => !STATUS_TAGS.includes(t));
+  const q = state.savedQuery.trim().toLowerCase();
+  const list = all.filter((r) => recipeMatches(r, '', tags) && (!q || recipeMatches(r, q, []) || String(r.sharedBy || '').toLowerCase().includes(q)));
+  $('savedList').innerHTML = list.map((r) => {
+    const mine = r.sharedByUid === me.uid;
+    const from = r.source && (r.source.name || hostOf(r.source.url));
+    const t = (r.tags || []).map((x) => `<span class="tag small">${esc(x)}</span>`).join('');
+    return `<li data-key="${esc(r.sharedKey)}"><img class="thumb" alt="" hidden><button class="open">${esc(r.title || 'Untitled')}<span class="meta">by <span class="by">${mine ? 'you' : esc(r.sharedBy)}</span>${from ? ` · ${esc(from)}` : ''}</span>${t ? `<span class="tags">${t}</span>` : ''}</button></li>`;
+  }).join('');
+  if (!all.length) say('Nobody has shared a recipe yet. Open one of yours and tap <b>Add to shared database</b>.');
+  else if (!list.length) say('No shared recipes match.');
+  document.querySelectorAll('#savedList li[data-key]').forEach((li) => {
+    const r = all.find((x) => x.sharedKey === li.dataset.key); const img = li.querySelector('img');
+    if (r && r.image) { img.onload = () => { img.hidden = false; }; img.src = r.image; }
+  });
+}
+function openShared(key) {
+  const r = (state.sharedList || []).find((x) => x.sharedKey === key); if (!r) return;
+  const me = sync.currentUser();
+  if (me && r.sharedByUid === me.uid && recipes.some((x) => x.id === r.recipeId || x.id === r.id)) { openSaved(r.id); return; }
+  const copy = JSON.parse(JSON.stringify(r));
+  delete copy.sharedKey; delete copy.sharedByUid; delete copy.sharedAt;
+  copy.sharedFrom = key; copy.id = null; copy.made = false; copy.shared = false;
+  state.recipe = copy; state.mult = 1; state.selected.clear(); state.editing = false;
+  saveCurrent(); showTab('recipe');
+}
+document.querySelectorAll('#savedScope button').forEach((b) => b.addEventListener('click', () => {
+  state.savedScope = b.dataset.scope;
+  if (b.dataset.scope === 'everyone') state.sharedList = null; // fresh list each time
+  renderSaved();
+}));
+
+// Share button on a recipe
+async function chooseUsername() {
+  return new Promise((resolve) => {
+    openModal('Choose a username', `<p class="tiny">Your username is shown on recipes you share, so friends know whose they are. You can’t change it later.</p>
+      <form id="unForm"><label class="field">Username<input id="unInput" autocapitalize="off" autocomplete="nickname" maxlength="20" required></label>
+      <p id="unMsg" class="msg" hidden></p><div class="actions"><button type="submit" class="primary">Save username</button></div></form>`, []);
+    let done = false;
+    $('modal').addEventListener('close', () => { if (!done) resolve(null); }, { once: true });
+    $('unForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try { const p = await sync.setUsername($('unInput').value.trim()); done = true; closeModal(); resolve(p); }
+      catch (err) { $('unMsg').hidden = false; $('unMsg').textContent = sync.authMessage(err); }
+    });
+  });
+}
+$('shareBtn').addEventListener('click', async () => {
+  const r = state.recipe; if (!r) return;
+  if (!sync.currentUser()) { toast('Sign in first to share recipes'); openAccount(); return; }
+  if (r.shared) {
+    openModal('Stop sharing?', `<p>“${esc(r.title || 'This recipe')}” will be removed from the shared database. It stays in your recipes, and anyone who already saved a copy keeps theirs.</p>`,
+      [{ label: 'Stop sharing', primary: true, onClick: async () => {
+        try { await sync.unshareRecipe(r.id); r.shared = false; upsertRecipe(r); saveCurrent(); renderRecipe(); state.sharedList = null; closeModal(); toast('No longer shared'); }
+        catch (e) { toast(sync.authMessage(e)); }
+      } }, { label: 'Cancel', onClick: closeModal }]);
+    return;
+  }
+  let p; try { p = await sync.getProfile(); } catch (e) { toast(sync.authMessage(e)); return; }
+  if (!p.username) { p = await chooseUsername(); if (!p) return; }
+  try {
+    r.shared = true;
+    upsertRecipe(r); // saves it to your recipes too, and shares it
+    await sync.shareRecipe(recipes.find((x) => x.id === r.id));
+    state.sharedList = null; saveCurrent(); renderRecipe();
+    toast(`Shared as ${p.username}. Anyone signed in to Sous can find it`);
+  } catch (e) { r.shared = false; upsertRecipe(r); renderRecipe(); toast(sync.authMessage(e)); }
+});
 $('savedSearch').addEventListener('input', (e) => { state.savedQuery = e.target.value; renderSaved(); });
 $('savedFilters').addEventListener('click', (e) => {
   const b = e.target.closest('.chip'); if (!b) return;
@@ -500,10 +611,13 @@ function openSaved(id) {
 }
 $('savedList').addEventListener('click', (e) => {
   const li = e.target.closest('li'); if (!li) return;
+  if (li.dataset.key) { if (e.target.closest('.open')) openShared(li.dataset.key); return; }
   if (e.target.closest('.open')) openSaved(li.dataset.id);
   if (e.target.classList.contains('del')) {
     const r = recipes.find((x) => x.id === li.dataset.id);
     if (!confirm(`Delete “${r ? r.title : 'this recipe'}”? It will also be removed from your week plan.`)) return;
+    if (r && r.shared && sync.currentUser()) sync.unshareRecipe(r.id).catch(() => {});
+    state.sharedList = null;
     recipes = recipes.filter((x) => x.id !== li.dataset.id); saveRecipes();
     deleteImage(li.dataset.id); forgetImageUrl(li.dataset.id);
     for (const k of Object.keys(plan.days)) plan.days[k] = plan.days[k].filter((s) => s.recipeId !== li.dataset.id);
@@ -848,6 +962,106 @@ Notes
 Leftovers keep for 3 days.
 Nutrition
 Calories: 540kcal`;
+
+// ---------------------------------------------------------------- accounts & sync
+let syncStatus = '';
+function rerenderTab() {
+  renderBadge();
+  if (state.tab === 'saved') renderSaved();
+  else if (state.tab === 'plan') renderPlan();
+  else if (state.tab === 'list') renderList();
+  else if (state.tab === 'recipe' && !state.editing) renderRecipe();
+}
+function renderAccountBtn() {
+  const u = sync.currentUser();
+  const b = $('accountBtn');
+  b.hidden = false;
+  b.classList.toggle('in', !!u);
+  b.textContent = u ? (u.email || '?')[0].toUpperCase() : 'Sign in';
+  b.title = u ? `Signed in as ${u.email}` : 'Sign in to keep your recipes on all your devices';
+  b.setAttribute('aria-label', u ? `Account: ${u.email}` : 'Sign in');
+}
+function openAccount() {
+  const u = sync.currentUser();
+  if (u) {
+    openModal('Your account', `<p>Signed in as <b>${esc(u.email)}</b>.</p>
+      <p id="acctName" class="tiny"></p>
+      <p class="tiny">Your recipes, shopping list and week plan are saved to your account and appear on every device where you sign in.</p>
+      <p id="acctStatus" class="msg"${syncStatus ? '' : ' hidden'}>${esc(syncStatus)}</p>
+      <p class="tiny">Signing out removes your recipes from this device. They stay in your account for next time.</p>`,
+    [{ label: 'Sign out', onClick: async () => {
+      try { await sync.signOutNow(); closeModal(); toast('Signed out'); } catch (e) { toast(sync.authMessage(e)); }
+    } }, { label: 'Done', primary: true, onClick: closeModal }]);
+    sync.getProfile().then((p) => {
+      const el = $('acctName'); if (!el) return;
+      if (p && p.username) el.innerHTML = `Username: <b>${esc(p.username)}</b> (shown on recipes you share)`;
+      else { el.innerHTML = 'No username yet. <button class="link" id="setNameBtn">Choose one</button> to share recipes.'; $('setNameBtn').addEventListener('click', () => chooseUsername().then((x) => { if (x) toast(`Username set: ${x.username}`); })); }
+    }).catch(() => {});
+    return;
+  }
+  openModal('Sign in to Sous', `<p class="tiny">Each account has its own recipes. Sign in on your phone, iPad and computer to see the same recipes everywhere.${recipes.length ? ' Recipes already on this device are added to the account you sign in to.' : ''}</p>
+    <form id="authForm" class="auth-form">
+      <label class="field">Email<input id="authEmail" type="email" autocomplete="username" autocapitalize="off" required></label>
+      <label class="field" id="authNameField" hidden>Username <span class="tiny">(shown on recipes you share)</span><input id="authName" autocapitalize="off" autocomplete="nickname" maxlength="20"></label>
+      <label class="field">Password<input id="authPass" type="password" autocomplete="current-password" minlength="6" required></label>
+      <p id="authMsg" class="msg" hidden></p>
+      <div class="actions"><button type="submit" class="primary" data-act="in">Sign in</button><button type="submit" data-act="up">Create account</button></div>
+      <button type="button" id="forgotBtn" class="link">Forgot password?</button>
+    </form>
+    <p class="tiny">Your password is checked by Google’s Firebase sign-in service. Sous never sees or stores it.</p>`, []);
+  const msg = (t) => { $('authMsg').hidden = !t; $('authMsg').textContent = t || ''; };
+  let act = 'in';
+  $('authForm').querySelectorAll('button[type=submit]').forEach((b) => b.addEventListener('click', (e) => {
+    act = b.dataset.act;
+    // First tap on Create account shows the username box
+    if (act === 'up' && $('authNameField').hidden) { e.preventDefault(); $('authNameField').hidden = false; $('authName').focus(); msg('Pick a username, then tap Create account again.'); }
+  }));
+  $('authForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = $('authEmail').value.trim(); const pass = $('authPass').value; const name = $('authName').value.trim();
+    msg(act === 'up' ? 'Creating your account…' : 'Signing in…');
+    try {
+      if (act === 'up') {
+        if (!sync.USERNAME_RE.test(name)) throw { code: 'sous/bad-username' };
+        if (!(await sync.usernameFree(name))) throw { code: 'sous/username-taken' };
+        await sync.signUp(email, pass);
+        try { await sync.setUsername(name); } catch { toast('Account created, but that username was just taken. Choose another under your account.'); }
+      } else await sync.signIn(email, pass);
+      closeModal(); toast(act === 'up' ? 'Account created. Your recipes will now sync' : 'Signed in. Syncing your recipes');
+    } catch (err) { msg(sync.authMessage(err)); }
+  });
+  $('forgotBtn').addEventListener('click', async () => {
+    const email = $('authEmail').value.trim();
+    if (!email) { msg('Type your email above first, then tap Forgot password.'); return; }
+    try { await sync.resetPassword(email); msg(`If there’s an account for ${email}, a reset link is on its way. Check your inbox.`); } catch (err) { msg(sync.authMessage(err)); }
+  });
+}
+$('accountBtn').addEventListener('click', openAccount);
+sync.initSync({
+  get: (kind) => (kind === 'recipes' ? recipes : kind === 'list' ? shopList : plan),
+  set: (kind, val, opts = {}) => {
+    if (kind === 'recipes') {
+      recipes = val; store(KEYS.recipes, recipes);
+      const open = state.recipe && state.recipe.id && recipes.find((x) => x.id === state.recipe.id);
+      if (open && !state.editing && !opts.quiet) { state.recipe = JSON.parse(JSON.stringify(open)); saveCurrent(); }
+    } else if (kind === 'list') { shopList = Array.isArray(val) ? val : []; store(KEYS.list, shopList); }
+    else { plan = val && val.days ? val : { days: {} }; store(KEYS.plan, plan); }
+    if (!opts.quiet) rerenderTab();
+  },
+  wipe: () => {
+    recipes = []; shopList = []; plan = { days: {} }; state.recipe = null; state.mult = 1; state.selected.clear();
+    store(KEYS.recipes, recipes); store(KEYS.list, shopList); store(KEYS.plan, plan); saveCurrent();
+    rerenderTab();
+  },
+  onUser: () => renderAccountBtn(),
+  onStatus: (t) => {
+    syncStatus = t;
+    $('accountBtn').classList.toggle('busy', !!t);
+    const el = $('acctStatus'); if (el) { el.hidden = !t; el.textContent = t; }
+  },
+}).then((on) => { if (on) renderAccountBtn(); });
+window.addEventListener('pagehide', () => { sync.flush(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sync.flush(); });
 
 // ---------------------------------------------------------------- start
 renderBadge();
