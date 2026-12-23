@@ -21,6 +21,13 @@ https://robinexists.github.io/sous/
 
 On iPhone, open it in Safari, tap **Share**, then **Add to Home Screen**. On Android, open it in Chrome, tap **⋮**, then **Add to Home screen** (or **Install app**).
 
+## Recipes from photos
+
+**📷 From photos of a recipe** on the Recipe tab reads one or more cookbook pages in the browser with
+[Tesseract.js](https://tesseract.projectnaptha.com/) (free, downloaded on first use), joins them in the order picked,
+and cleans the text up like a paste. Straight-on, well-lit photos work best; check amounts afterwards, as fractions
+and accents can be misread.
+
 ## Accounts, sync and shared recipes (optional)
 
 With accounts switched on, each person signs in with an email and password. Their recipes,

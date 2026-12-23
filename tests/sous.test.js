@@ -333,3 +333,21 @@ test('protein: bone-in meat, tofu blocks, no servings', () => {
   ok(Math.abs(e.total - 120) < 4, `total ${e.total}`);
   eq(formatProtein(e), '≈ 120 g protein in total');
 });
+
+// ---------------------------------------------------------------- photos of recipes
+import { tidyOcr } from '../js/ocr.js';
+test('text read from a cookbook photo is tidied for the parser', () => {
+  const raw = `42\nSPICED LENTIL SOUP\nServes 4\n• 2 tbsp olive oil\n1 large onion,\nfinely chopped\nV2 tsp ground cumin\n1 V4 cups red lentils\n|\nHeat the oil in a large pan and cook the onion for 8 min-\nutes, until soft and\ngolden.\nAdd the lentils.`;
+  const t = tidyOcr(raw);
+  eq(t.split('\n'), ['SPICED LENTIL SOUP', 'Serves 4', '2 tbsp olive oil', '1 large onion, finely chopped', '½ tsp ground cumin', '1 ¼ cups red lentils',
+    'Heat the oil in a large pan and cook the onion for 8 minutes, until soft and golden.', 'Add the lentils.']);
+  const r = parseRecipe(t);
+  ok(/lentil soup/i.test(r.title), `title: ${r.title}`);
+  eq(r.ingredients.filter((x) => x.type === 'item').length, 4);
+  ok(r.steps.length >= 1, 'finds the method');
+});
+test('gibberish lines from smudges or page edges are dropped', () => {
+  const t = tidyOcr('2 tbsp butter\n1 1 El fr oe a ___ 2%)\nHeat the oven to 200C. Melt the butter.');
+  eq(t.split('\n'), ['2 tbsp butter', 'Heat the oven to 200C. Melt the butter.']);
+  eq(tidyOcr('Salt and pepper, to taste\n2 x 400 g cans beans, drained'), 'Salt and pepper, to taste\n2 x 400 g cans beans, drained');
+});
