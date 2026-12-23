@@ -58,7 +58,7 @@ Code: `js/units.js` (numbers, units, metric conversion, formatting), `js/parser.
 ## Known limitations
 
 - Link import depends on Jina Reader's free tier. Some publishers block it (e.g. Serious Eats, Simply Recipes), and it can't see subscriber-only pages, so use **Send to Sous** or paste the text for those.
-- On iPhone, the home-screen Sous and Sous in Safari keep separate storage. A recipe sent from Safari can be copied across with **Copy for home-screen app**.
+- On iPhone, the home-screen Sous and Sous in Safari keep separate storage, so sign in once in each. After that, your account keeps them in sync.
 - Amounts written inside a sentence, such as "juice of 1 lemon" or amounts in the method, are converted to metric but not scaled.
 - Cups of ingredients without a known density (chopped vegetables, herbs) stay in ml.
 - US cups and ounces are assumed. Bare "°" temperatures are read as °F unless the recipe uses °C.

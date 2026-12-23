@@ -481,7 +481,7 @@ function renderSaved() {
   $('sharedMsg').hidden = true;
   if (scopeOn && state.savedScope === 'everyone') { renderEveryone(); return; }
   $('savedSearch').placeholder = 'Search saved recipes';
-  $('copyAllBtn').parentElement.hidden = false; $('copyAllBtn').parentElement.nextElementSibling.hidden = false;
+  $('copyAllBtn').parentElement.hidden = false; $('copyAllBtn').parentElement.nextElementSibling.hidden = sync.syncAvailable(); // not needed once recipes sync
   // filter chips
   const groups = [{ label: 'Status', tags: STATUS_TAGS }, ...TAG_GROUPS.map((g) => ({ label: g.label, tags: g.tags })), { label: 'Labels', tags: customLabels(recipes) }].filter((g) => g.tags.length);
   $('savedFilters').innerHTML = groups.map((g) => `<div class="filter-group"><span class="fg-label">${esc(g.label)}</span>${g.tags.map((t) => `<button class="chip${state.savedTags.has(t) ? ' on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>`).join('');
@@ -772,8 +772,6 @@ $('tagsBtn').addEventListener('click', () => {
 });
 
 // ---------------------------------------------------------------- link import
-const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 function loadImported(recipe, save) {
   state.recipe = recipe; state.mult = 1; state.selected.clear(); state.editing = false;
@@ -827,8 +825,7 @@ function handleIncoming() {
     }
     const recipe = recipeFromParsed(parsed, p.ld || p.text, p.url, p.image);
     loadImported(recipe, true);
-    if (isIOS && !isStandalone) iosCopyNote();
-    else toast('Recipe added and saved');
+    toast(sync.currentUser() ? 'Recipe added and saved to your account' : 'Recipe added and saved');
     return true;
   }
   // Android share sheet (installed app): ?url=...&text=...
@@ -837,20 +834,6 @@ function handleIncoming() {
   if (shared) { history.replaceState(null, '', location.pathname); importFromUrl(shared); return true; }
   if (q.get('text')) { history.replaceState(null, '', location.pathname); $('pasteBox').value = q.get('text'); clean(); return true; }
   return false;
-}
-const browserName = () => (/CriOS/.test(navigator.userAgent) ? 'Chrome' : /FxiOS/.test(navigator.userAgent) ? 'Firefox' : /EdgiOS/.test(navigator.userAgent) ? 'Edge' : 'Safari');
-function iosCopyNote() {
-  const b = browserName();
-  openModal(`Saved in Sous in ${b}`, `<p>This recipe is saved in Sous here in ${b}.</p>
-    <p><b>Using the Sous icon on your home screen?</b> iPhone keeps a separate list there. To add this recipe to it:</p>
-    <ol><li>Tap <b>Copy for home-screen Sous</b> below.</li><li>Open Sous from your home screen.</li><li>Tap <b>Paste</b> on the Recipe tab (or <b>Paste recipes</b> on the Saved tab) and allow it.</li></ol>
-    <p id="handoffMsg" class="msg" hidden></p>`,
-  [{ label: 'Copy for home-screen Sous', primary: true, id: 'handoffBtn', onClick: async () => {
-    const ok = await copyText(encodeSousExport(state.recipe));
-    $('handoffBtn').textContent = ok ? 'Copied ✓' : 'Copy for home-screen Sous';
-    $('handoffMsg').hidden = false;
-    $('handoffMsg').textContent = ok ? 'Copied. Now open Sous from your home screen and tap Paste.' : 'Your browser wouldn’t let Sous copy. Try again, or use Copy all recipes on the Saved tab.';
-  } }, { label: 'Done', onClick: closeModal }]);
 }
 // Add recipes copied from another copy of Sous; same recipe again replaces the old one
 function importBundle(list) {
