@@ -481,7 +481,7 @@ function renderSaved() {
   $('sharedMsg').hidden = true;
   if (scopeOn && state.savedScope === 'everyone') { renderEveryone(); return; }
   $('savedSearch').placeholder = 'Search saved recipes';
-  $('copyAllBtn').parentElement.hidden = false; $('copyAllBtn').parentElement.nextElementSibling.hidden = sync.syncAvailable(); // not needed once recipes sync
+  $('copyAllBtn').parentElement.hidden = false;
   // filter chips
   const groups = [{ label: 'Status', tags: STATUS_TAGS }, ...TAG_GROUPS.map((g) => ({ label: g.label, tags: g.tags })), { label: 'Labels', tags: customLabels(recipes) }].filter((g) => g.tags.length);
   $('savedFilters').innerHTML = groups.map((g) => `<div class="filter-group"><span class="fg-label">${esc(g.label)}</span>${g.tags.map((t) => `<button class="chip${state.savedTags.has(t) ? ' on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>`).join('');
@@ -504,7 +504,7 @@ function renderSaved() {
 }
 // Everyone's shared recipes
 async function renderEveryone() {
-  $('copyAllBtn').parentElement.hidden = true; $('copyAllBtn').parentElement.nextElementSibling.hidden = true;
+  $('copyAllBtn').parentElement.hidden = true;
   $('savedEmpty').hidden = true; $('savedNone').hidden = true;
   $('savedSearch').placeholder = 'Search everyone’s recipes';
   const say = (html) => { $('sharedMsg').hidden = !html; $('sharedMsg').innerHTML = html || ''; };
@@ -854,13 +854,13 @@ function importBundle(list) {
 $('copyAllBtn').addEventListener('click', async () => {
   if (!recipes.length) { toast('No saved recipes yet'); return; }
   const ok = await copyText(encodeSousBundle(recipes));
-  toast(ok ? `Copied ${recipes.length} recipe${recipes.length > 1 ? 's' : ''}. Open the other Sous and tap Paste recipes` : 'Couldn’t copy');
+  toast(ok ? `Copied ${recipes.length} recipe${recipes.length > 1 ? 's' : ''}` : 'Couldn’t copy');
 });
 $('pasteRecipesBtn').addEventListener('click', async () => {
   try {
     const { text } = await readClipboard();
     const list = decodeSousAny(text);
-    if (!list) { toast('No Sous recipes on the clipboard. Copy them in the other Sous first'); return; }
+    if (!list) { toast('No Sous recipes on the clipboard. Tap Copy all recipes first'); return; }
     importBundle(list);
   } catch { toast('Couldn’t read the clipboard'); }
 });
