@@ -187,3 +187,100 @@ test('toMetric keeps spoons with density for later', () => {
   eq(m.unit, 'tbsp'); eq(m.density, 227);
   eq(formatAmount(1500, null, 'g'), '1.5 kg');
 });
+
+// ---------------------------------------------------------------- link import, photos, tags
+import { imageFromLd, ogImage } from '../js/parser.js';
+import { findUrl, isLinkOnly, decodeImportHash, encodeSousExport, decodeSousExport, bookmarkletCode } from '../js/importer.js';
+import { recipeMatches, customLabels } from '../js/scale.js';
+
+test('recipe photo comes from JSON-LD or og:image', () => {
+  eq(imageFromLd('https://a.com/x.jpg'), 'https://a.com/x.jpg');
+  eq(imageFromLd([{ '@type': 'ImageObject', url: 'https://a.com/y.jpg' }]), 'https://a.com/y.jpg');
+  eq(imageFromLd({ url: ['https://a.com/z.jpg'] }), 'https://a.com/z.jpg');
+  eq(ogImage('<meta property="og:image" content="https://a.com/og.jpg?w=1&amp;h=2">'), 'https://a.com/og.jpg?w=1&h=2');
+  eq(ogImage('<meta content="https://a.com/rev.jpg" property="og:image" />'), 'https://a.com/rev.jpg');
+  const r = parseRecipe(JSONLD_HTML.replace('"name":"Creamy Lemon Pasta"', '"name":"Creamy Lemon Pasta","image":["https://example.com/pasta.jpg"]'));
+  eq(r.image, 'https://example.com/pasta.jpg');
+});
+test('links in pastes are recognised', () => {
+  eq(findUrl('Look at this https://www.bonappetit.com/recipe/x).'), 'https://www.bonappetit.com/recipe/x');
+  ok(isLinkOnly('Crispy Rice Salad\nhttps://www.bonappetit.com/recipe/crispy-rice'));
+  ok(!isLinkOnly(BLOG_PASTE));
+});
+test('Send to Sous payload is decoded and parsed', () => {
+  const ld = JSON.stringify({ '@type': 'Recipe', name: 'Button Soup', recipeIngredient: ['2 cups water', '1 lb. carrots'], recipeInstructions: 'Simmer.', image: 'https://x.com/s.jpg' });
+  const hash = '#import=' + encodeURIComponent(JSON.stringify({ u: 'https://www.bonappetit.com/recipe/button-soup', t: 'Button Soup', i: 'https://x.com/og.jpg', l: ld }));
+  const p = decodeImportHash(hash);
+  eq(p.url, 'https://www.bonappetit.com/recipe/button-soup');
+  const r = parseRecipe('', { html: `<script type="application/ld+json">${p.ld}</script>` });
+  eq(r.title, 'Button Soup');
+  eq(r.ingredients.map((i) => formatIngredient(i).text), ['470 ml water', '450 g carrots']);
+  eq(r.image, 'https://x.com/s.jpg');
+  eq(decodeImportHash('#other'), null);
+});
+test('the button code is valid JavaScript with no bare # or %', () => {
+  const code = bookmarkletCode('https://robinexists.github.io/sous/');
+  ok(code.startsWith('javascript:'));
+  const body = code.slice('javascript:'.length);
+  ok(!/[#%]/.test(body), 'no # or % characters');
+  new Function(body); // throws on a syntax error
+});
+test('recipes copy between Safari and the home-screen app', () => {
+  const r = { id: 'abc', title: 'T', ingredients: [parseIngredient('1 cup milk')], steps: [], tags: ['easy'] };
+  const back = decodeSousExport(encodeSousExport(r));
+  eq(back.title, 'T'); eq(back.id, undefined); eq(back.tags, ['easy']);
+  eq(decodeSousExport('{"foo":1}'), null);
+});
+test('saved search and tag filters', () => {
+  const a = { title: 'Gochujang Chicken', source: { name: 'bonappetit.com' }, tags: ['solo dinner', 'easy'], ingredients: [parseIngredient('2 Tbsp. gochujang'), parseIngredient('1 lb. chicken thighs')] };
+  const b = { title: 'Brownies', source: { name: '' }, tags: ['treats', 'hard', 'chocolate'], ingredients: [parseIngredient('200 g dark chocolate')] };
+  const c = { title: 'Desk Salad', tags: ['work lunch', 'easy'], ingredients: [parseIngredient('1 cup quinoa')] };
+  const pick = (q, t) => [a, b, c].filter((r) => recipeMatches(r, q, t)).map((r) => r.title);
+  eq(pick('chicken'), ['Gochujang Chicken']);
+  eq(pick('thighs'), ['Gochujang Chicken'], 'matches ingredients');
+  eq(pick('bonappetit'), ['Gochujang Chicken'], 'matches source');
+  eq(pick('', ['easy']), ['Gochujang Chicken', 'Desk Salad']);
+  eq(pick('', ['solo dinner', 'work lunch']), ['Gochujang Chicken', 'Desk Salad'], 'any within a group');
+  eq(pick('', ['work lunch', 'hard']), [], 'every group must match');
+  eq(pick('', ['chocolate']), ['Brownies'], 'custom labels');
+  eq(customLabels([a, b, c]), ['chocolate']);
+});
+
+// ---------------------------------------------------------------- imperial switch
+import { setUnitSystem, toImperialText } from '../js/units.js';
+test('imperial switch shows US units from the stored metric', () => {
+  setUnitSystem('imperial');
+  try {
+    eq(fmt('2 ¼ cups all-purpose flour'), '2¼ cups all-purpose flour');
+    eq(fmt('2 lb. chicken thighs'), '2 lb chicken thighs');
+    eq(fmt('12 oz semisweet chocolate chips'), '2 cups semisweet chocolate chips');
+    eq(fmt('8 oz. dried pasta'), '8 oz dried pasta');
+    eq(fmt('1 cup whole milk'), '1 cup whole milk');
+    eq(fmt('500 ml chicken stock'), '2 cups chicken stock');
+    eq(fmt('2 litres water'), '2 quarts water');
+    eq(fmt('1 (14-oz.) can coconut milk'), '1 (14 oz) can coconut milk');
+    eq(fmt('3 Tbsp. olive oil', 4), '¾ cup olive oil');
+    eq(fmt('1 tsp salt'), '1 tsp salt');
+    eq(toImperialText('Preheat oven to 220°C. Grease a 23 x 33 cm dish; cut into 2.5 cm pieces.'), 'Preheat oven to 425°F. Grease a 9 x 13 inch dish; cut into 1 inch pieces.');
+    eq(toImperialText('Add 240 ml water and 225 g pasta, then 100 g sugar.'), 'Add 1 cup water and 8 oz pasta, then ½ cup sugar.');
+    eq(toImperialText('until it reaches 74°C'), 'until it reaches 165°F');
+    eq(formatServings(parseServings('Makes 1 (9x5-inch) loaf')), 'Makes 1 (9 x 5 inch) loaf');
+    eq(formatEntry(toShoppingEntry(parseIngredient('1 kg potatoes'))), '2¼ lb potatoes');
+  } finally { setUnitSystem('metric'); }
+});
+
+test('method text is stored in metric even while Imperial is showing, and given grams win', () => {
+  setUnitSystem('imperial');
+  try {
+    eq(convertText('Add 1 cup water.'), 'Add 240 ml water.');
+  } finally { setUnitSystem('metric'); }
+  eq(convertText('Whisk 1½ cups plus 1 Tbsp. (200 g) all-purpose flour, 1¼ tsp. (4 g) Diamond Crystal salt.'),
+    'Whisk 200 g all-purpose flour, 1¼ tsp Diamond Crystal salt.');
+});
+
+test('made-it filter', () => {
+  const a = { title: 'A', tags: ['easy'], made: true, ingredients: [] };
+  const b = { title: 'B', tags: ['easy'], ingredients: [] };
+  eq([a, b].filter((r) => recipeMatches(r, '', ['made it'])).map((r) => r.title), ['A']);
+  eq([a, b].filter((r) => recipeMatches(r, '', ['not tried yet', 'easy'])).map((r) => r.title), ['B']);
+});

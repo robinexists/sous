@@ -166,7 +166,7 @@ export function toMetric(qty, qtyMax, canon, context = '') {
 
 // ---------------------------------------------------------------- formatting
 const NICE = [[0, ''], [1 / 8, '⅛'], [1 / 4, '¼'], [1 / 3, '⅓'], [1 / 2, '½'], [2 / 3, '⅔'], [3 / 4, '¾'], [1, '']];
-export function fmtFrac(x) {
+export function fmtFrac(x, eighths = true) {
   if (x == null || !Number.isFinite(x)) return '';
   if (x >= 10) {
     const r = Math.round(x * 2) / 2;
@@ -175,7 +175,7 @@ export function fmtFrac(x) {
   let whole = Math.floor(x);
   const f = x - whole;
   let best = NICE[0];
-  for (const n of NICE) if (Math.abs(f - n[0]) < Math.abs(f - best[0])) best = n;
+  for (const n of NICE) if ((eighths || n[0] !== 1 / 8) && Math.abs(f - n[0]) < Math.abs(f - best[0])) best = n;
   if (best[0] === 1) { whole += 1; best = NICE[0]; }
   if (whole === 0 && best[1] === '') return x > 0 ? '⅛' : '0';
   return `${whole || ''}${best[1]}`;
@@ -215,6 +215,10 @@ export function pluralUnit(unit, n) {
 // Format an amount in metric base units. Returns {text, num, unitLabel, metric}
 export function formatAmountParts(lo, hi, unit, density) {
   if (lo == null) return { text: '', num: '', unitLabel: '' };
+  if (SYSTEM === 'imperial') {
+    const t = formatImperial(lo, hi, unit, density);
+    if (t != null) return { text: t, num: t, unitLabel: '', metric: true };
+  }
   if (unit === 'g' || unit === 'ml') { const t = formatMetric(lo, hi, unit); return { text: t, num: t, unitLabel: '', metric: true }; }
   if (unit === 'tsp') {
     if (lo >= 6 || (lo >= 3 && Math.abs(lo / 1.5 - Math.round(lo / 1.5)) < 0.02)) return formatAmountParts(lo / 3, hi != null ? hi / 3 : null, 'tbsp', density);
@@ -232,6 +236,81 @@ export function formatAmountParts(lo, hi, unit, density) {
   return { text: label ? `${n} ${label}` : n, num: n, unitLabel: label, metric: false };
 }
 export function formatAmount(lo, hi, unit, density) { return formatAmountParts(lo, hi, unit, density).text; }
+
+// ---------------------------------------------------------------- metric / imperial switch
+let SYSTEM = 'metric';
+export function setUnitSystem(s) { SYSTEM = s === 'imperial' ? 'imperial' : 'metric'; }
+export function unitSystem() { return SYSTEM; }
+
+function quarter(x) {
+  const r = Math.round(x * 4) / 4;
+  const w = Math.floor(r); const f = r - w;
+  const sym = f === 0.25 ? '¼' : f === 0.5 ? '½' : f === 0.75 ? '¾' : '';
+  if (!w && !sym) return '¼';
+  return `${w || ''}${sym}`;
+}
+const cupFrac = (x) => fmtFrac(x, x < 1);
+const cupsOf = (txt) => `${txt} ${/^(?:1|[¼⅓½⅔¾⅛])$/.test(txt) ? 'cup' : 'cups'}`;
+function rng(lo, hi, f) { const a = f(lo); const b = hi != null ? f(hi) : null; return b && b !== a ? `${a}–${b}` : a; }
+const fmtOz = (oz) => (oz < 4 ? quarter(oz) : oz < 10 ? String(Math.round(oz * 2) / 2).replace('.5', '½') : String(Math.round(oz)));
+// Imperial (US) text for an amount stored in metric base units.
+export function formatImperial(lo, hi, unit, density) {
+  if (lo == null) return '';
+  if (unit === 'g' && density) {
+    const cups = lo / density;
+    if (cups >= 0.24) return cupsOf(rng(lo / density, hi != null ? hi / density : null, cupFrac));
+    return formatImperial(cups * 48, hi != null ? hi / density * 48 : null, 'tsp');
+  }
+  if (unit === 'g') {
+    const oz = lo / 28.3495;
+    if (oz >= 15.5) return `${rng(lo / 453.592, hi != null ? hi / 453.592 : null, quarter)} lb`;
+    return `${rng(oz, hi != null ? hi / 28.3495 : null, fmtOz)} oz`;
+  }
+  if (unit === 'ml') {
+    if (lo < 14) return formatImperial(lo / 4.929, hi != null ? hi / 4.929 : null, 'tsp');
+    if (lo < 57) return formatImperial(lo / 4.929, hi != null ? hi / 4.929 : null, 'tbsp-from-tsp');
+    const cups = lo / 236.588;
+    if (cups >= 8) return `${rng(lo / 946.353, hi != null ? hi / 946.353 : null, quarter)} quarts`;
+    return cupsOf(rng(cups, hi != null ? hi / 236.588 : null, cupFrac));
+  }
+  if (unit === 'tbsp-from-tsp') return formatImperial(lo / 3, hi != null ? hi / 3 : null, 'tbsp');
+  if (unit === 'tsp') {
+    if (lo >= 6 || (lo >= 3 && Math.abs(lo / 1.5 - Math.round(lo / 1.5)) < 0.02)) return formatImperial(lo / 3, hi != null ? hi / 3 : null, 'tbsp');
+    return `${rng(lo, hi, fmtFrac)} tsp`;
+  }
+  if (unit === 'tbsp') {
+    if (lo > 8) return cupsOf(rng(lo / 16, hi != null ? hi / 16 : null, cupFrac));
+    return `${rng(lo, hi, fmtFrac)} tbsp`;
+  }
+  return null;
+}
+
+function cToF(c) { const f = c * 9 / 5 + 32; return f >= 250 ? Math.round(f / 25) * 25 : Math.round(f); }
+function inchText(cm) {
+  const i = cm / 2.54;
+  return i < 3 ? fmtFrac(Math.max(0.125, i)) : String(Math.round(i));
+}
+// Turn the metric text Sous stores (method steps, sizes) into US units.
+export function toImperialText(text) {
+  let t = String(text);
+  t = t.replace(/(\d+(?:\.\d+)?)\s*°\s*C(?![a-z])/g, (m, c) => `${cToF(+c)}°F`);
+  t = t.replace(new RegExp(`(?<![\\w.])(${NUM})\\s*x\\s*(${NUM})(?:\\s*x\\s*(${NUM}))?\\s*cm(?![a-z])`, 'g'),
+    (m, a, b, c) => `${[a, b, c].filter(Boolean).map((n) => inchText(parseNum(n))).join(' x ')} inch`);
+  t = t.replace(new RegExp(`(?<![\\w.])(${NUM})(?:\\s*–\\s*(${NUM}))?\\s*(cm|mm)(?![a-z])`, 'g'), (m, a, b, u) => {
+    const k = u === 'mm' ? 0.1 : 1;
+    const lo = inchText(parseNum(a) * k); const hi = b ? inchText(parseNum(b) * k) : null;
+    const plural = parseNum(b || a) * k / 2.54 > 1.1;
+    return `${hi && hi !== lo ? `${lo}–${hi}` : lo} ${plural ? 'inches' : 'inch'}`;
+  });
+  const found = scanMeasures(t).filter((f) => ['g', 'kg', 'ml', 'l', 'cl', 'dl'].includes(f.canon));
+  for (const f of found.reverse()) {
+    const ctx = t.slice(f.index + f.length, f.index + f.length + 50);
+    const m = toMetric(f.qty, f.qtyMax, f.canon, ctx);
+    const out = formatImperial(m.qty, m.qtyMax, m.unit, m.density);
+    if (out) t = t.slice(0, f.index) + out + (f.dot ? '.' : '') + t.slice(f.index + f.length);
+  }
+  return t;
+}
 
 export function fmtCm(cm) {
   if (cm < 1) { const mm = cm * 10; return `${mm < 5 ? Math.max(1, Math.round(mm)) : roundTo(mm, 5)} mm`; }
@@ -322,7 +401,7 @@ export function extractMeasures(text, { greedyDot = false } = {}) {
     const after = text.slice(end);
     // Keep a trailing period that ends a sentence
     let keepDot = false;
-    if (f.dot && !greedyDot && !/^\s*[a-z0-9(),;:/\-–)]/.test(after)) keepDot = true;
+    if (f.dot && !greedyDot && !/^\s*[a-z0-9(),;:/\-–)]/.test(after) && !/^\s*(?:Diamond|Morton|Maldon|Kosher|Crystal)/.test(after)) keepDot = true;
     const ctx = after.slice(0, 50);
     const metric = toMetric(f.qty, f.qtyMax, f.canon, ctx);
     out += text.slice(pos, f.index) + `\u0000${measures.length}\u0000` + (keepDot ? '.' : '');
@@ -342,9 +421,19 @@ export function fillTemplate(tpl, measures = [], mult = 1) {
 }
 
 // Convert all imperial measurements, temperatures and sizes in a sentence to metric (no scaling).
+const DUAL_RE = new RegExp(
+  `((?<![\\w.⁄/])${NUM}(?:${SEP}${NUM})?\\s*-?\\s*(?:${MEASURE_ALT})(?![a-z])\\.?(?:\\s*(?:plus|\\+)\\s*${NUM}\\s*(?:${MEASURE_ALT})(?![a-z])\\.?)?)\\s*\\(\\s*(${NUM}(?:${SEP}${NUM})?\\s*(?:g|kg|ml|l)(?![a-z]))\\s*\\)`, 'gi');
+// "1½ cups plus 1 Tbsp. (200 g)" -> "200 g"; "1 tsp. (4 g)" -> "1 tsp." (spoons stay)
+export function preferGivenMetric(text) {
+  return String(text).replace(DUAL_RE, (m, imp, met) => (/cup|oz|ounce|lb|pound|pint|quart|gallon|stick/i.test(imp) ? met : imp));
+}
+// Stored text is always metric, whatever the display switch says.
 export function convertText(text, { assumeF = true, greedyDot = false } = {}) {
-  let t = convertTemps(String(text), assumeF);
-  t = convertSizes(t);
-  const { tpl, measures } = extractMeasures(t, { greedyDot });
-  return fillTemplate(tpl, measures, 1);
+  const prev = SYSTEM; SYSTEM = 'metric';
+  try {
+    let t = convertTemps(preferGivenMetric(String(text)), assumeF);
+    t = convertSizes(t);
+    const { tpl, measures } = extractMeasures(t, { greedyDot });
+    return fillTemplate(tpl, measures, 1);
+  } finally { SYSTEM = prev; }
 }

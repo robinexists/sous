@@ -1,6 +1,6 @@
 // Offline support: network first, falling back to the cached copy.
-const CACHE = 'sous-v1';
-const FILES = ['./', 'index.html', 'styles.css', 'js/app.js', 'js/parser.js', 'js/units.js', 'js/scale.js',
+const CACHE = 'sous-v2';
+const FILES = ['./', 'index.html', 'styles.css', 'js/app.js', 'js/parser.js', 'js/units.js', 'js/scale.js', 'js/importer.js', 'js/images.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

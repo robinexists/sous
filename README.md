@@ -2,11 +2,15 @@
 
 A small phone-friendly web app for cooking from recipes found online.
 
+- **Import from a link**: paste a web address and Sous fetches it through the free Jina Reader service (r.jina.ai), photo included. For sites that block it, or that need you to sign in (Bon Appétit), use the **Send to Sous** bookmark. It runs in your own browser, on the page you're viewing, so your login is used and Sous never sees a password. On Android, an installed Sous also appears in the Share menu.
+- **Photos**: a small copy of each recipe's photo is saved on the device (IndexedDB), downloaded through the free wsrv.nl image service, so it still shows offline.
 - **Paste any recipe**: the whole page from a food blog, or text copied from the Bon Appétit app or site. Sous strips the headnotes, life stories, ads, nav, ratings, nutrition panels and comments, keeping the title, servings, ingredients (with section headings) and numbered steps. If the paste contains schema.org `Recipe` JSON-LD (e.g. page HTML), that is used first.
 - **Metric everywhere**: g/kg, ml/l, °C and cm, including temperatures and pan sizes in the method. Cups of common dry goods (flour, sugar, butter, rice, nuts, oats…) become grams, other cups become ml. Spoons stay as tbsp/tsp. Handles fractions (½, 1 1/2), ranges (2–3), sticks of butter, "1 (14-oz.) can" and metric amounts already given in the line.
 - **Scale the batch**: type any multiplier or tap ½× 1× 2× 3×. Amounts and servings update as you go.
 - **Shopping list**: tap ingredients to add them. Duplicates with matching units are combined. Tick items off, add your own, then copy or share as text.
 - **Save, edit and write recipes**: saved recipes keep the original paste and its source, so **See original** always shows where a recipe came from and its original ingredient lines.
+- **Metric / Imperial switch**: recipes are stored in metric. The switch shows US cups, oz, lb, °F and inches instead, including in the method and the shopping list.
+- **Tags, search and "Made it"**: tag recipes by meal (work lunch, solo dinner, friends dinner, appetiser, treats), by difficulty (easy, hard) and with your own labels. Tick **Made it** once you've cooked a recipe. The Saved tab has a search box (title, source, ingredients, tags) and filter buttons.
 - **Week plan**: add saved recipes to any day with **+**, then **Make shopping list** gathers every ingredient so you can untick what you already have.
 
 Everything stays in your browser (`localStorage`). There's no server, no account and no API keys.
@@ -31,7 +35,8 @@ Code: `js/units.js` (numbers, units, metric conversion, formatting), `js/parser.
 
 ## Known limitations
 
-- Browsers can't fetch other websites, so you paste text rather than a link.
+- Link import depends on Jina Reader's free tier. Some publishers block it (e.g. Serious Eats, Simply Recipes), and it can't see subscriber-only pages, so use **Send to Sous** or paste the text for those.
+- On iPhone, the home-screen Sous and Sous in Safari keep separate storage. A recipe sent from Safari can be copied across with **Copy for home-screen app**.
 - Amounts written inside a sentence, such as "juice of 1 lemon" or amounts in the method, are converted to metric but not scaled.
 - Cups of ingredients without a known density (chopped vegetables, herbs) stay in ml.
 - US cups and ounces are assumed. Bare "°" temperatures are read as °F unless the recipe uses °C.

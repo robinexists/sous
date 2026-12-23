@@ -426,7 +426,23 @@ function fromJsonLd(node) {
   walk(node.recipeInstructions);
   const conv = steps.map((s) => (s.type === 'step' ? { ...s, raw: s.text, text: convertText(s.text, ctx) } : s));
   const url = typeof node.url === 'string' ? node.url : (node.mainEntityOfPage && (node.mainEntityOfPage['@id'] || node.mainEntityOfPage.url)) || '';
-  return { title, servings, ingredients, steps: conv, source: { url: url || '', name: url ? hostOf(url) : '' }, via: 'json-ld' };
+  return { title, servings, ingredients, steps: conv, image: imageFromLd(node.image || node.thumbnailUrl), source: { url: url || '', name: url ? hostOf(url) : '' }, via: 'json-ld' };
+}
+
+// ---------------------------------------------------------------- images
+export function imageFromLd(img) {
+  if (!img) return '';
+  if (typeof img === 'string') return img;
+  if (Array.isArray(img)) { for (const x of img) { const u = imageFromLd(x); if (u) return u; } return ''; }
+  if (typeof img === 'object') return imageFromLd(img.url || img.contentUrl || img['@id'] || '');
+  return '';
+}
+export function ogImage(html) {
+  const s = String(html || '');
+  const m = s.match(/<meta[^>]+(?:property|name)\s*=\s*["'](?:og:image(?::secure_url)?|twitter:image)["'][^>]*>/i);
+  if (!m) return '';
+  const c = m[0].match(/content\s*=\s*["']([^"']+)["']/i);
+  return c ? decodeEntities(c[1]) : '';
 }
 
 // ---------------------------------------------------------------- entry point
@@ -440,6 +456,7 @@ export function parseRecipe(input, opts = {}) {
       const r = fromJsonLd(node);
       if (r.ingredients.length) {
         if (!r.source.url) r.source = findSource(src + '\n' + text);
+        if (!r.image) r.image = ogImage(src);
         return r;
       }
     }
@@ -450,6 +467,7 @@ export function parseRecipe(input, opts = {}) {
   else if (html && !/\n/.test(trimmed)) plain = htmlToText(html);
   const r = parsePlain(plain);
   const urlOnly = /^\S*https?:\/\/\S+$/.test(trimmed) || (r.ingredients.length === 0 && /https?:\/\//.test(trimmed) && trimmed.split('\n').length <= 4);
+  r.image = ogImage(html) || ogImage(text);
   if (!r.ingredients.length) r.error = urlOnly ? 'url' : 'empty';
   return r;
 }

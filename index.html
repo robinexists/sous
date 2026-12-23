@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sous</title>
 <meta name="description" content="Paste any recipe: Sous strips the clutter, converts to metric, scales it and builds your shopping list.">
-<meta name="theme-color" content="#b5532f">
+<meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Sous">
@@ -30,7 +30,12 @@
   <!-- RECIPE -->
   <section id="tab-recipe" class="tab">
     <div id="pasteView">
-      <p class="hint">Copy a whole recipe page, or the text from the Bon Appétit app, and paste it here. Sous strips out the stories, ads and comments, converts everything to metric and lets you scale it.</p>
+      <form id="linkForm" class="link-import">
+        <label for="linkInput">Import from a link</label>
+        <div class="add-item"><input id="linkInput" type="url" inputmode="url" placeholder="https://…" autocapitalize="off"><button class="primary" type="submit">Import</button></div>
+      </form>
+      <p class="tiny"><button id="sendSetupBtn" class="link">Set up the “Send to Sous” button</button> for sites that need you to sign in, such as Bon Appétit.</p>
+      <p class="hint">Or copy a whole recipe page, or the text from the Bon Appétit app, and paste it here. Sous strips out the stories, ads and comments, converts everything to metric and lets you scale it.</p>
       <textarea id="pasteBox" placeholder="Paste a recipe here…" autocapitalize="off" spellcheck="false"></textarea>
       <div class="row">
         <button id="cleanBtn" class="primary">Clean up recipe</button>
@@ -44,10 +49,12 @@
     </div>
 
     <div id="recipeView" hidden>
+      <img id="rImage" class="hero" alt="" hidden>
       <div class="recipe-head">
         <h2 id="rTitle"></h2>
         <p id="rSource" class="source"></p>
         <p id="rServings" class="servings"></p>
+        <div class="tags-row"><button id="madeBtn" class="made-btn" aria-pressed="false"><span class="box"></span>Made it</button><div id="rTags" class="tags"></div><button id="tagsBtn" class="link">Tags</button></div>
       </div>
 
       <div class="scale card" aria-label="Batch size">
@@ -60,6 +67,7 @@
           <button data-mult="3">3×</button>
         </div>
       </div>
+      <div class="units-row"><div class="seg" role="group" aria-label="Units"><button data-units="metric">Metric</button><button data-units="imperial">Imperial</button></div></div>
 
       <div class="section-head">
         <h3>Ingredients</h3>
@@ -117,6 +125,7 @@
 
   <!-- SHOPPING -->
   <section id="tab-list" class="tab" hidden>
+    <div class="units-row"><div class="seg" role="group" aria-label="Units"><button data-units="metric">Metric</button><button data-units="imperial">Imperial</button></div></div>
     <form id="addItemForm" class="add-item">
       <input id="addItemInput" type="text" placeholder="Add an item, e.g. 2 lemons">
       <button class="primary" type="submit">Add</button>
@@ -133,7 +142,10 @@
 
   <!-- SAVED -->
   <section id="tab-saved" class="tab" hidden>
+    <input id="savedSearch" type="search" placeholder="Search saved recipes" autocapitalize="off">
+    <div id="savedFilters" class="filters"></div>
     <ul id="savedList" class="saved"></ul>
+    <p id="savedNone" class="empty" hidden>No saved recipes match.</p>
     <p id="savedEmpty" class="empty">No saved recipes yet. Clean up a recipe and tap <b>Save recipe</b>.</p>
   </section>
 </main>

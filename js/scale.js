@@ -1,5 +1,6 @@
 // Scaling, display formatting and shopping-list maths. Pure functions.
-import { formatAmount, formatAmountParts, fillTemplate, fmtFrac, isCountUnit } from './units.js';
+import { formatAmount, formatAmountParts, fillTemplate, fmtFrac, isCountUnit, unitSystem, toImperialText } from './units.js';
+const sys = (t) => (t && unitSystem() === 'imperial' ? toImperialText(t) : t);
 
 // Countable nouns whose plural we can safely switch when scaling ("1 egg" -> "2 eggs").
 const NOUNS = [
@@ -49,23 +50,24 @@ export function formatIngredient(item, mult = 1) {
   if (lo != null) {
     const p = formatAmountParts(lo, hi, item.unit, item.density);
     if (!item.unit || isCountUnit(item.unit) || item.unit === 'stick') {
-      amount = [p.num, item.size, p.unitLabel].filter(Boolean).join(' ');
+      amount = [p.num, sys(item.size), p.unitLabel].filter(Boolean).join(' ');
       if (!item.unit) name = adjustNoun(name, hi != null ? hi : lo);
     } else {
-      amount = [p.text, item.size].filter(Boolean).join(' ');
+      amount = [p.text, sys(item.size)].filter(Boolean).join(' ');
     }
   } else if (item.size) {
-    amount = item.size;
+    amount = sys(item.size);
   }
+  name = sys(name);
   return { amount, name, text: [amount, name].filter(Boolean).join(' ') };
 }
 
 export function formatServings(s, mult = 1) {
   if (!s) return '';
-  if (s.qty == null) return `${s.pre}${s.post}`.trim();
+  if (s.qty == null) return sys(`${s.pre}${s.post}`.trim());
   const a = fmtFrac(s.qty * mult);
   const b = s.qtyMax != null ? fmtFrac(s.qtyMax * mult) : null;
-  return `${s.pre}${b && b !== a ? `${a}–${b}` : a}${s.post}`.replace(/\s+/g, ' ').trim();
+  return sys(`${s.pre}${b && b !== a ? `${a}–${b}` : a}${s.post}`.replace(/\s+/g, ' ').trim());
 }
 
 // ---------------------------------------------------------------- shopping list
@@ -133,6 +135,44 @@ export function listToText(list, title = 'Shopping list') {
 export function ingredientsToText(ingredients, mult = 1) {
   return ingredients.map((it) => (it.type === 'heading' ? `${it.text}:` : formatIngredient(it, mult).text)).join('\n');
 }
+export function stepText(text) { return sys(text); }
 export function stepsToText(steps) {
-  return steps.map((s) => (s.type === 'heading' ? `${s.text}:` : s.text)).join('\n\n');
+  return steps.map((s) => (s.type === 'heading' ? `${s.text}:` : sys(s.text))).join('\n\n');
+}
+
+// ---------------------------------------------------------------- tags and search
+export const TAG_GROUPS = [
+  { key: 'meal', label: 'Meal', tags: ['work lunch', 'solo dinner', 'friends dinner', 'appetiser', 'treats'], multi: true },
+  { key: 'difficulty', label: 'Difficulty', tags: ['easy', 'hard'], multi: false },
+];
+const PRESET = new Set(TAG_GROUPS.flatMap((g) => g.tags));
+export const STATUS_TAGS = ['made it', 'not tried yet'];
+export function groupOf(tag) {
+  if (STATUS_TAGS.includes(tag)) return 'status';
+  const g = TAG_GROUPS.find((x) => x.tags.includes(tag));
+  return g ? g.key : 'labels';
+}
+export function customLabels(recipes) {
+  const set = new Set();
+  for (const r of recipes) for (const t of r.tags || []) if (!PRESET.has(t)) set.add(t);
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+export function normTag(t) { return String(t || '').trim().replace(/\s+/g, ' ').toLowerCase().slice(0, 30); }
+
+function haystack(r) {
+  const ing = (r.ingredients || []).map((it) => (it.type === 'heading' ? it.text : `${it.raw || ''} ${shoppingName(it)}`)).join(' ');
+  const src = r.source ? `${r.source.name || ''} ${r.source.url || ''}` : '';
+  return `${r.title || ''} ${src} ${(r.tags || []).join(' ')} ${ing}`.toLowerCase();
+}
+// Search words must all appear; selected tags: any within a group, every group must match.
+export function recipeMatches(r, query = '', tags = []) {
+  const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length) { const h = haystack(r); if (!words.every((w) => h.includes(w))) return false; }
+  if (tags.length) {
+    const have = new Set([...(r.tags || []), r.made ? 'made it' : 'not tried yet']);
+    const byGroup = {};
+    for (const t of tags) (byGroup[groupOf(t)] = byGroup[groupOf(t)] || []).push(t);
+    for (const g of Object.values(byGroup)) if (!g.some((t) => have.has(t))) return false;
+  }
+  return true;
 }

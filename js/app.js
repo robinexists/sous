@@ -1,10 +1,12 @@
 // Sous: UI wiring. All data lives in this browser's localStorage.
 import { parseRecipe, parseIngredient, parseServings, hostOf, cleanLine } from './parser.js';
-import { convertText, hasFahrenheitContext } from './units.js';
+import { convertText, hasFahrenheitContext, setUnitSystem, unitSystem } from './units.js';
 import {
   formatIngredient, formatServings, toShoppingEntry, addToList, formatEntry, listToText,
-  ingredientsToText, stepsToText,
+  ingredientsToText, stepsToText, stepText, TAG_GROUPS, STATUS_TAGS, customLabels, normTag, recipeMatches,
 } from './scale.js';
+import { RELAY, findUrl, isLinkOnly, decodeImportHash, encodeSousExport, decodeSousExport, bookmarkletCode } from './importer.js';
+import { cacheImage, imageSrc, deleteImage, forgetImageUrl } from './images.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,6 +29,13 @@ const state = {
 let recipes = load(KEYS.recipes, []);
 let shopList = load(KEYS.list, []);
 let plan = load(KEYS.plan, { days: {} });
+setUnitSystem(load('sous-units', 'metric'));
+function renderUnits() { document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.units === unitSystem())); }
+document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
+  setUnitSystem(b.dataset.units); store('sous-units', unitSystem()); renderUnits();
+  if (state.tab === 'list') renderList(); else renderRecipe();
+}));
+renderUnits();
 
 const saveCurrent = () => store(KEYS.current, { recipe: state.recipe, mult: state.mult });
 const saveRecipes = () => store(KEYS.recipes, recipes);
@@ -98,8 +107,23 @@ function renderRecipe() {
     const sel = state.selected.has(i);
     return `<li class="item${sel ? ' sel' : ''}" data-i="${i}"><span class="dot">${sel ? '✓' : ''}</span><span>${f.amount ? `<span class="amt">${esc(f.amount)}</span> ` : ''}${esc(f.name)}</span></li>`;
   }).join('') || '<li class="tiny">No ingredients found.</li>';
-  $('steps').innerHTML = r.steps.map((s) => (s.type === 'heading' ? `<li class="heading">${esc(s.text)}</li>` : `<li class="step">${esc(s.text)}</li>`)).join('') || '<li class="tiny">No method found.</li>';
+  $('steps').innerHTML = r.steps.map((s) => (s.type === 'heading' ? `<li class="heading">${esc(s.text)}</li>` : `<li class="step">${esc(stepText(s.text))}</li>`)).join('') || '<li class="tiny">No method found.</li>';
   $('saveBtn').textContent = r.id && recipes.some((x) => x.id === r.id) ? 'Saved ✓' : 'Save recipe';
+  $('rTags').innerHTML = (r.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join('');
+  $('tagsBtn').textContent = (r.tags || []).length ? 'Edit tags' : '+ Add tags';
+  $('madeBtn').classList.toggle('on', !!r.made);
+  $('madeBtn').setAttribute('aria-pressed', String(!!r.made));
+  $('madeBtn').title = r.made && r.madeAt ? `Made ${new Date(r.madeAt).toLocaleDateString()}` : 'Tick when you’ve made this';
+  const img = $('rImage');
+  const want = r.id || r.image || '';
+  img.dataset.want = want;
+  img.hidden = true;
+  imageSrc(r).then((src) => {
+    if (img.dataset.want !== want || !src) return;
+    img.onerror = () => { img.hidden = true; };
+    img.onload = () => { img.hidden = false; };
+    img.src = src;
+  });
   $('originalBtn').hidden = !r.original;
 }
 
@@ -165,14 +189,17 @@ function makeOriginal(parsed, rawText) {
 function clean() {
   const text = $('pasteBox').value;
   if (!text.trim() && !state.pasteHtml) { showMsg('Paste a recipe into the box first.'); return; }
+  const shared = decodeSousExport(text);
+  if (shared) { loadImported({ ...shared, id: null }, true); toast('Recipe added'); return; }
+  if (isLinkOnly(text) && !state.pasteHtml) { importFromUrl(findUrl(text)); return; }
   const parsed = parseRecipe(text, { html: state.pasteHtml });
-  if (parsed.error === 'url') { showMsg('That looks like a link. Browsers can’t open other websites for Sous, so open the link, select all the text on the page (or tap Share → Copy in the app), then paste it here.'); return; }
+  if (parsed.error === 'url') { importFromUrl(findUrl(text)); return; }
   if (parsed.error) { showMsg('Couldn’t find a list of ingredients in that. Try copying the whole page, including the “Ingredients” heading.'); return; }
   showMsg('');
   state.recipe = {
     id: null, title: parsed.title, servings: parsed.servings, ingredients: parsed.ingredients, steps: parsed.steps,
     source: parsed.source || { url: '', name: '' }, original: makeOriginal(parsed, text || state.pasteHtml),
-    createdAt: new Date().toISOString(),
+    image: parsed.image || '', tags: [], createdAt: new Date().toISOString(),
   };
   state.mult = 1; state.selected.clear(); state.pasteHtml = '';
   saveCurrent();
@@ -180,6 +207,10 @@ function clean() {
   window.scrollTo(0, 0);
 }
 function showMsg(m) { $('pasteMsg').textContent = m; $('pasteMsg').hidden = !m; }
+function failMsg(m) {
+  if (!$('pasteView').hidden) showMsg(m);
+  else openModal('Couldn’t import that', `<p>${esc(m)}</p>`, [{ label: 'OK', primary: true, onClick: closeModal }]);
+}
 $('cleanBtn').addEventListener('click', clean);
 $('pasteBox').addEventListener('paste', (e) => {
   const html = e.clipboardData && e.clipboardData.getData('text/html');
@@ -221,6 +252,7 @@ function upsertRecipe(r) {
   const i = recipes.findIndex((x) => x.id === r.id);
   if (i >= 0) recipes[i] = copy; else recipes.unshift(copy);
   saveRecipes();
+  if (r.image) cacheImage(r.id, r.image).then((ok) => { if (ok && state.recipe && state.recipe.id === r.id) renderRecipe(); });
 }
 $('saveBtn').addEventListener('click', () => {
   upsertRecipe(state.recipe); saveCurrent(); renderRecipe(); toast('Saved. Find it under Saved, or plan it on the Plan tab');
@@ -336,15 +368,36 @@ $('clearList').addEventListener('click', () => {
 });
 
 // ---------------------------------------------------------------- saved
+state.savedQuery = '';
+state.savedTags = new Set();
 function renderSaved() {
-  const sorted = [...recipes].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  // filter chips
+  const groups = [{ label: 'Status', tags: STATUS_TAGS }, ...TAG_GROUPS.map((g) => ({ label: g.label, tags: g.tags })), { label: 'Labels', tags: customLabels(recipes) }].filter((g) => g.tags.length);
+  $('savedFilters').innerHTML = groups.map((g) => `<div class="filter-group"><span class="fg-label">${esc(g.label)}</span>${g.tags.map((t) => `<button class="chip${state.savedTags.has(t) ? ' on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>`).join('');
+  $('savedFilters').hidden = !recipes.length;
+  $('savedSearch').hidden = !recipes.length;
+  const sorted = [...recipes].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+    .filter((r) => recipeMatches(r, state.savedQuery, [...state.savedTags]));
   $('savedList').innerHTML = sorted.map((r) => {
     const from = r.source && (r.source.name || hostOf(r.source.url)) || (r.original ? 'pasted' : 'your recipe');
-    return `<li data-id="${esc(r.id)}"><button class="open">${esc(r.title || 'Untitled')}<span class="meta">${esc(from)}${r.edited ? ' · edited' : ''}</span></button>
+    const tags = (r.tags || []).map((t) => `<span class="tag small">${esc(t)}</span>`).join('');
+    return `<li data-id="${esc(r.id)}"><img class="thumb" alt="" hidden data-id="${esc(r.id)}"><button class="open">${esc(r.title || 'Untitled')}<span class="meta">${r.made ? '<span class="made-badge">✓ Made</span> · ' : ''}${esc(from)}${r.edited ? ' · edited' : ''}</span>${tags ? `<span class="tags">${tags}</span>` : ''}</button>
       <button class="del link" aria-label="Delete">Delete</button></li>`;
   }).join('');
   $('savedEmpty').hidden = recipes.length > 0;
+  $('savedNone').hidden = !recipes.length || sorted.length > 0;
+  for (const img of document.querySelectorAll('#savedList img.thumb')) {
+    const r = recipes.find((x) => x.id === img.dataset.id);
+    imageSrc(r).then((src) => { if (!src) return; img.onload = () => { img.hidden = false; }; img.src = src; });
+  }
 }
+$('savedSearch').addEventListener('input', (e) => { state.savedQuery = e.target.value; renderSaved(); });
+$('savedFilters').addEventListener('click', (e) => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  const t = b.dataset.tag;
+  if (state.savedTags.has(t)) state.savedTags.delete(t); else state.savedTags.add(t);
+  renderSaved();
+});
 function openSaved(id) {
   const r = recipes.find((x) => x.id === id); if (!r) return;
   state.recipe = JSON.parse(JSON.stringify(r)); state.mult = r.mult || 1; state.selected.clear(); state.editing = false;
@@ -357,6 +410,7 @@ $('savedList').addEventListener('click', (e) => {
     const r = recipes.find((x) => x.id === li.dataset.id);
     if (!confirm(`Delete “${r ? r.title : 'this recipe'}”? It will also be removed from your week plan.`)) return;
     recipes = recipes.filter((x) => x.id !== li.dataset.id); saveRecipes();
+    deleteImage(li.dataset.id); forgetImageUrl(li.dataset.id);
     for (const k of Object.keys(plan.days)) plan.days[k] = plan.days[k].filter((s) => s.recipeId !== li.dataset.id);
     savePlan(); renderSaved();
   }
@@ -463,6 +517,138 @@ $('makeList').addEventListener('click', () => {
   $('untickAll').addEventListener('click', () => { document.querySelectorAll('#mkList input').forEach((c) => { c.checked = false; }); update(); });
 });
 
+// ---------------------------------------------------------------- made it
+$('madeBtn').addEventListener('click', () => {
+  const r = state.recipe; if (!r) return;
+  r.made = !r.made;
+  r.madeAt = r.made ? new Date().toISOString() : null;
+  upsertRecipe(r); saveCurrent(); renderRecipe();
+  toast(r.made ? 'Marked as made, and saved' : 'Unmarked');
+});
+
+// ---------------------------------------------------------------- tags
+$('tagsBtn').addEventListener('click', () => {
+  const r = state.recipe; if (!r) return;
+  const chosen = new Set(r.tags || []);
+  const draw = () => {
+    const labels = [...new Set([...customLabels(recipes), ...[...chosen].filter((t) => !TAG_GROUPS.some((g) => g.tags.includes(t)))])].sort();
+    const groups = [...TAG_GROUPS, { key: 'labels', label: 'Your labels', tags: labels, multi: true }];
+    $('modalBody').innerHTML = groups.map((g) => `<h4>${esc(g.label)}${g.multi ? '' : ' <span class="tiny">(pick one)</span>'}</h4>
+      <div class="chips">${g.tags.map((t) => `<button class="chip${chosen.has(t) ? ' on' : ''}" data-tag="${esc(t)}" data-group="${g.key}">${esc(t)}</button>`).join('') || '<span class="tiny">None yet</span>'}</div>`).join('')
+      + '<form id="newTagForm" class="add-item" style="margin-top:12px"><input id="newTag" type="text" placeholder="New label, e.g. vegetarian" maxlength="30"><button type="submit">Add</button></form>';
+    $('newTagForm').addEventListener('submit', (e) => { e.preventDefault(); const t = normTag($('newTag').value); if (t) { chosen.add(t); draw(); } });
+  };
+  openModal('Tags', '', [{ label: 'Save tags', primary: true, onClick: () => {
+    r.tags = [...chosen];
+    upsertRecipe(r); saveCurrent(); closeModal(); renderRecipe(); toast('Tags saved');
+  } }, { label: 'Cancel', onClick: closeModal }]);
+  draw();
+  $('modalBody').onclick = (e) => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    const t = b.dataset.tag;
+    const g = TAG_GROUPS.find((x) => x.key === b.dataset.group);
+    if (chosen.has(t)) chosen.delete(t);
+    else { if (g && !g.multi) g.tags.forEach((x) => chosen.delete(x)); chosen.add(t); }
+    draw();
+  };
+});
+
+// ---------------------------------------------------------------- link import
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+function loadImported(recipe, save) {
+  state.recipe = recipe; state.mult = 1; state.selected.clear(); state.editing = false;
+  if (save) upsertRecipe(state.recipe);
+  saveCurrent(); showTab('recipe');
+}
+function recipeFromParsed(parsed, rawText, url, imageHint) {
+  const source = parsed.source && parsed.source.url ? parsed.source : { url, name: hostOf(url) };
+  if (url && !source.url) { source.url = url; source.name = hostOf(url); }
+  return {
+    id: null, title: parsed.title, servings: parsed.servings, ingredients: parsed.ingredients, steps: parsed.steps,
+    source, image: parsed.image || imageHint || '', tags: [],
+    original: { ...makeOriginal(parsed, rawText), source }, createdAt: new Date().toISOString(),
+  };
+}
+async function importFromUrl(url) {
+  if (!/^https?:\/\//i.test(url)) { showMsg('That doesn’t look like a web address.'); return; }
+  if (state.recipe && (!state.recipe.id || !recipes.some((x) => x.id === state.recipe.id))) {
+    // keep an unsaved recipe on screen; otherwise go back to the import screen
+  } else { state.recipe = null; state.editing = false; saveCurrent(); }
+  showTab('recipe');
+  if (!$('pasteView').hidden) showMsg('Fetching the recipe… (this can take up to 30 seconds)'); else toast('Fetching the recipe…');
+  $('linkInput').value = url;
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 45000);
+  try {
+    const res = await fetch(RELAY + url, { headers: { 'X-Return-Format': 'html' }, signal: ctl.signal });
+    const html = await res.text();
+    if (!res.ok || html.length < 200) throw new Error(`status ${res.status}`);
+    const parsed = parseRecipe(html);
+    if (parsed.error || !parsed.ingredients.length) throw new Error('no recipe');
+    showMsg(''); $('linkInput').value = '';
+    loadImported(recipeFromParsed(parsed, html.length > 60000 ? parsed.title + '\n' + url : html, url), true);
+    toast('Imported and saved');
+  } catch (err) {
+    showMsg(''); failMsg('Couldn’t read that page through the link reader. Some sites block it, and recipes that need you to sign in won’t come through. Open the page in your browser and tap your “Send to Sous” button, or copy the page text and paste it below.');
+  } finally { clearTimeout(timer); }
+}
+$('linkForm').addEventListener('submit', (e) => { e.preventDefault(); const u = findUrl($('linkInput').value) || $('linkInput').value.trim(); if (u) importFromUrl(u); });
+
+function handleIncoming() {
+  // From the Send to Sous button: #import=...
+  const p = decodeImportHash(location.hash);
+  if (p) {
+    history.replaceState(null, '', location.pathname);
+    const html = p.ld ? `<script type="application/ld+json">${p.ld}</script>` : '';
+    const parsed = parseRecipe(p.text || '', { html });
+    if (parsed.error || !parsed.ingredients.length) {
+      showTab('recipe');
+      failMsg('That page didn’t include a recipe Sous could read. Try selecting the recipe text, then tapping the button again, or copy and paste it.');
+      return true;
+    }
+    const recipe = recipeFromParsed(parsed, p.ld || p.text, p.url, p.image);
+    loadImported(recipe, true);
+    if (isIOS && !isStandalone) iosCopyNote();
+    else toast('Recipe added and saved');
+    return true;
+  }
+  // Android share sheet (installed app): ?url=...&text=...
+  const q = new URLSearchParams(location.search);
+  const shared = q.get('url') || findUrl(q.get('text') || '') || findUrl(q.get('title') || '');
+  if (shared) { history.replaceState(null, '', location.pathname); importFromUrl(shared); return true; }
+  if (q.get('text')) { history.replaceState(null, '', location.pathname); $('pasteBox').value = q.get('text'); clean(); return true; }
+  return false;
+}
+function iosCopyNote() {
+  openModal('Saved in Safari', `<p>The recipe is saved in Sous here in Safari.</p>
+    <p>On iPhone, the Sous icon on your home screen keeps its own separate copy of your recipes. To add this recipe there too, tap <b>Copy for home-screen app</b>, then open Sous from your home screen and paste it into the box.</p>`,
+  [{ label: 'Copy for home-screen app', primary: true, onClick: async () => {
+    const ok = await copyText(encodeSousExport(state.recipe)); closeModal(); toast(ok ? 'Copied: now paste it in the home-screen app' : 'Couldn’t copy');
+  } }, { label: 'Done', onClick: closeModal }]);
+}
+
+$('sendSetupBtn').addEventListener('click', () => {
+  const code = bookmarkletCode(location.origin + location.pathname.replace(/index\.html$/, ''));
+  openModal('“Send to Sous” button', `<div class="orig">
+    <p>This is a bookmark that sends the recipe page you're looking at straight to Sous. It runs in your own browser, so it works on sites you're signed in to (like Bon Appétit), and it brings the photo too. Sous never sees your password.</p>
+    <h4>iPhone or iPad (Safari)</h4>
+    <ol><li>Tap <b>Copy button code</b> below.</li>
+    <li>Bookmark any page: tap <b>Share</b> → <b>Add Bookmark</b>, name it <b>Send to Sous</b>, and save.</li>
+    <li>Open your bookmarks (the book icon), tap <b>Edit</b>, tap <b>Send to Sous</b>, clear the address and paste the code. Tap <b>Done</b>.</li>
+    <li>On a recipe page, open your bookmarks and tap <b>Send to Sous</b>.</li></ol>
+    <h4>Android (Chrome)</h4>
+    <ol><li>Tap <b>Copy button code</b>, then bookmark any page (⋮ → ☆).</li>
+    <li>Edit the bookmark: name it <b>Send to Sous</b> and paste the code as its address.</li>
+    <li>On a recipe page, tap the address bar, type <b>Send to Sous</b> and tap the bookmark when it appears.</li></ol>
+    <p class="tiny">On Android you can also install Sous (⋮ → Add to Home screen), then use <b>Share → Sous</b> from other apps to import a link.</p>
+    <h4>Computer</h4>
+    <p>Drag this to your bookmarks bar: <a class="bm" href="#" id="bmLink">Send to Sous</a></p></div>`,
+  [{ label: 'Copy button code', primary: true, onClick: async () => { toast((await copyText(code)) ? 'Button code copied' : 'Couldn’t copy'); } }, { label: 'Close', onClick: closeModal }]);
+  $('bmLink').setAttribute('href', code);
+  $('bmLink').addEventListener('click', (e) => { e.preventDefault(); toast('Drag it to your bookmarks bar instead'); });
+});
+
 // ---------------------------------------------------------------- example
 const EXAMPLE = `Jump to Recipe
 Home » Recipes » Dinner
@@ -498,7 +684,7 @@ Calories: 540kcal`;
 
 // ---------------------------------------------------------------- start
 renderBadge();
-showTab('recipe');
+if (!handleIncoming()) showTab('recipe');
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
